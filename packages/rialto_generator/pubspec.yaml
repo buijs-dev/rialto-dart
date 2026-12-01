@@ -1,12 +1,20 @@
 name: rialto_generator
-description: The Rialto generator library for Dart. Slice 0 - the contract model and its source documents.
-version: 0.1.0
-publish_to: none
+description: >-
+  Reads a Rialto contract that the rialto command line validated and bundled: typed types, shapes, operations
+  and events, with the line and column of every element.
+homepage: https://rialto.buijs.dev/
+repository: https://github.com/buijs-dev/rialto-dart/tree/develop/packages/rialto_generator
+issue_tracker: https://github.com/buijs-dev/rialto-dart/issues
+version: 1.0.0
 environment:
   sdk: ^3.11.0
 resolution: workspace
 dependencies:
-  yaml: ^3.1.3
+  meta: ^1.17.0
+  path: ^1.9.0
+  yaml: ^3.1.4
 dev_dependencies:
+  analyzer: ^14.5.0
   coverage: ^1.16.0
+  lints: ^6.0.0
   test: ^1.25.0

@@ -1,0 +1,18 @@
+name: Prepare Release
+
+# A <package>-vX.Y.Z tag on develop opens the pull request from release/<tag> (the package changelog and version) to
+# develop; once that pull request is merged, the release pull request from develop to main is opened.
+on:
+  push:
+    tags: [ '*-v*' ]
+  pull_request:
+    types: [ closed ]
+    branches: [ develop ]
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  prepare:
+    uses: buijs-dev/ci-templates/.github/workflows/dart-prepare-release.yml@main

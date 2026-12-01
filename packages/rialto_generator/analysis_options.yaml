@@ -1,0 +1,15 @@
+# Analysis and formatting of rialto_generator: the recommended lints of package:lints, and a page width of 120. They
+# live in the package, not only in the workspace, because pana and pub.dev analyse the package on its own.
+include: package:lints/recommended.yaml
+
+# An if statement or a loop always has braces, with its body on a line of its own: never `if (x) return y;`.
+linter:
+  rules:
+    - always_put_control_body_on_new_line
+    - curly_braces_in_flow_control_structures
+
+formatter:
+  page_width: 120
+  # A trailing comma keeps an argument or parameter list split, one per line: every constructor with more than one
+  # parameter has one.
+  trailing_commas: preserve

@@ -1,6 +1,6 @@
 name: CI
 
-# Formatting, analysis, tests and coverage of rialto_generator.
+# License headers, formatting, analysis, tests and coverage of rialto_generator.
 on:
   push:
     branches: [ main, develop ]
@@ -16,11 +16,22 @@ jobs:
       - uses: actions/checkout@v4
       - uses: dart-lang/setup-dart@v1
         with:
-          sdk: stable
+          # The version mise.toml pins for local work.
+          sdk: 3.14.1
+      - name: License headers
+        run: |
+          missing=$(find packages -name '*.dart' -not -path '*/.dart_tool/*' | while read -r file; do
+            head -n "$(wc -l < LICENSE_HEADER)" "$file" | cmp -s - LICENSE_HEADER || echo "$file"
+          done)
+          if [ -n "$missing" ]; then echo "Without the header of LICENSE_HEADER:"; echo "$missing"; exit 1; fi
       - run: dart pub get
       - run: dart format --set-exit-if-changed --output none .
       - run: dart analyze --fatal-infos
       - run: dart test
+        working-directory: packages/rialto_generator
+      # What pub.dev would refuse. Warnings are shown, not fatal: on develop the changelog holds the next version
+      # under [Unreleased] until the release.
+      - run: dart pub publish --dry-run --ignore-warnings
         working-directory: packages/rialto_generator
       # Line and branch coverage, printed to the log and the job summary; no threshold.
       - name: Coverage

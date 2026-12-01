@@ -1,53 +1,66 @@
-import 'dart:io';
+// Copyright (c) 2021 - 2026 Buijs Software
+//
+// Licensed under the Apache License, Version 2.0 (the "License"); you may not use this file except in compliance with
+// the License. You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software distributed under the License is distributed on
+// an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied. See the License for the
+// specific language governing permissions and limitations under the License.
 
-import 'package:yaml/yaml.dart';
+import 'package:meta/meta.dart';
 
+import 'json_object.dart';
+import 'json_pointer.dart';
 import 'location.dart';
 
 /// Where an element was read: its file, which differs per fragment of a contract over several files (K5.5), line and
 /// column.
 typedef Position = (String file, int line, int column);
 
-/// A YAML or JSON document as plain Dart values, with the line and column of every element.
-class LocatedDocument {
-  /// A document whose [positions] may span files, as those of a bundled contract do; [file] is the root.
-  LocatedDocument.bundled(this.file, this.root, this.positions);
-
+/// A YAML or JSON document as plain Dart values, with the line and column of every element; `readDocument` reads one.
+///
+/// A number is an `int`, a `BigInt` when it does not fit one, or a `DecimalNumber` when it has a fraction or an
+/// exponent, so that no value passes through binary floating point (K2.1); only `.inf` and `.nan`, which are no JSON,
+/// stay a `double`. A key that is not a string, such as `200` under `responses` of an OpenAPI document, is read as
+/// its text. Its maps and lists are unmodifiable.
+final class LocatedDocument {
   final String file;
 
-  /// Maps, lists, strings, numbers, booleans and null.
-  final Object? root;
+  /// The document, a mapping of maps, lists, strings, numbers, booleans and null.
+  final JsonObject root;
 
-  /// The position of every element, by JSON Pointer.
-  final Map<String, Position> positions;
+  /// The position of every element, by JSON Pointer; read through [locate].
+  final Map<String, Position> _positions;
 
-  /// Reads [path]; JSON is read as YAML, of which it is a subset.
-  factory LocatedDocument.read(String path) => LocatedDocument.parse(File(path).readAsStringSync(), path);
+  /// A document whose positions may span files, as those of a bundled contract do; [file] is the root.
+  ///
+  /// Internal: the tooling, not a generator, puts a document together from its fragments.
+  @internal
+  LocatedDocument.bundled({
+    required this.file,
+    required this.root,
+    required Map<String, (String file, int line, int column)> positions,
+  }) : _positions = positions;
 
-  /// Parses [text] as the document at [path], which need not exist.
-  factory LocatedDocument.parse(String text, String path) {
-    final node = loadYamlNode(text, sourceUrl: Uri.file(path));
-    final lines = <String, (int, int)>{};
-    final root = _plain(node, '', lines);
-    return LocatedDocument.bundled(path, root, {
-      for (final entry in lines.entries) entry.key: (path, entry.value.$1, entry.value.$2),
-    });
-  }
+  /// Escapes one JSON Pointer segment (RFC 6901), such as a name in `/operations/<name>`.
+  static String segment(String name) => pointerSegment(name);
 
-  /// Escapes one JSON Pointer segment (RFC 6901).
-  static String segment(String name) => name.replaceAll('~', '~0').replaceAll('/', '~1');
-
-  /// The location of [pointer], or of its nearest ancestor with a known position.
+  /// The location of [pointer], or of its nearest ancestor with a known position. The position of a key of a mapping
+  /// is where the key is written.
   Location locate(String pointer) {
     var current = pointer;
     while (true) {
-      final position = positions[current];
+      final position = _positions[current];
       if (position != null) {
-        return Location(position.$1, line: position.$2, column: position.$3, pointer: pointer);
+        return Location(file: position.$1, line: position.$2, column: position.$3, pointer: pointer);
       }
+
       if (current.isEmpty) {
-        return Location(file, pointer: pointer);
+        return Location(file: file, pointer: pointer);
       }
+
       final slash = current.lastIndexOf('/');
       current = slash <= 0 ? '' : current.substring(0, slash);
     }
@@ -55,58 +68,4 @@ class LocatedDocument {
 
   /// The element at [pointer], or null when there is none.
   Object? at(String pointer) => elementAt(root, pointer);
-
-  /// The element of [root] at [pointer] (RFC 6901), or null.
-  static Object? elementAt(Object? root, String pointer) {
-    if (pointer.isEmpty) {
-      return root;
-    }
-    if (!pointer.startsWith('/')) {
-      return null;
-    }
-    Object? current = root;
-    for (final raw in pointer.substring(1).split('/')) {
-      final key = raw.replaceAll('~1', '/').replaceAll('~0', '~');
-      if (current is Map) {
-        if (!current.containsKey(key)) {
-          return null;
-        }
-        current = current[key];
-      } else if (current is List) {
-        final index = int.tryParse(key);
-        if (index == null || index < 0 || index >= current.length) {
-          return null;
-        }
-        current = current[index];
-      } else {
-        return null;
-      }
-    }
-    return current;
-  }
-
-  static Object? _plain(YamlNode node, String pointer, Map<String, (int, int)> positions) {
-    positions.putIfAbsent(pointer, () => (node.span.start.line + 1, node.span.start.column + 1));
-    if (node is YamlMap) {
-      final result = <String, Object?>{};
-      node.nodes.forEach((key, value) {
-        final name = (key as YamlNode).value.toString();
-        final child = '$pointer/${segment(name)}';
-        positions[child] = (key.span.start.line + 1, key.span.start.column + 1);
-        result[name] = _plain(value, child, positions);
-      });
-      return result;
-    }
-    if (node is YamlList) {
-      return [for (var i = 0; i < node.nodes.length; i++) _plain(node.nodes[i], '$pointer/$i', positions)];
-    }
-    return node.value;
-  }
 }
-
-/// Helpers to read plain JSON values.
-Map<String, Object?> asMap(Object? value) => value is Map ? value.cast<String, Object?>() : const {};
-
-List<Object?> asList(Object? value) => value is List ? value.cast<Object?>() : const [];
-
-String? asString(Object? value) => value is String ? value : null;
