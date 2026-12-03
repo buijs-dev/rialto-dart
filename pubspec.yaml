@@ -1,0 +1,8 @@
+name: rialto_dart_workspace
+publish_to: none
+environment:
+  sdk: ^3.11.0
+workspace:
+  - packages/rialto_generator
+dev_dependencies:
+  lints: ^6.0.0

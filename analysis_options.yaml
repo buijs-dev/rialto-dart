@@ -1,0 +1,2 @@
+# The workspace analyses and formats as rialto_generator does; see packages/rialto_generator/analysis_options.yaml.
+include: packages/rialto_generator/analysis_options.yaml

@@ -1,0 +1,266 @@
+final class Contract
+  Contract.new(this.json)
+  JsonObject get auth
+  JsonObject get errors
+  late final Map<String, EventDeclaration> events
+  late final List<ContractFault> faults
+  JsonObject get info
+  final JsonObject json
+  List<Object?> get mappings
+  JsonObject get navigation
+  late final Map<String, OperationDeclaration> operations
+  String? get rialto
+  late final Map<String, ShapeDeclaration> shapes
+  JsonObject get sources
+  JsonObject get storage
+  JsonObject get streams
+  JsonObject get subscriptions
+  late final Map<String, TypeDeclaration> types
+  String? get version
+  JsonObject get views
+final class ContractFault
+  const ContractFault.new(this.pointer, this.message)
+  bool operator ==(Object other)
+  int get hashCode
+  final String message
+  final String pointer
+  String toString()
+mixin Malformed
+  List<ContractFault> get faults
+  String toString()
+final class ContractTypes
+  const ContractTypes.new(this.contract)
+  Map<String, PropertyDeclaration> carriedProperties(String name)
+  final Contract contract
+  Map<String, PropertyDeclaration>? propertiesOf(String name)
+  ResolvedPath? resolvePath(String root, String path)
+typedef ResolvedPath = ({PropertyDeclaration property, bool crossesCollection})
+final class DecimalNumber
+  @internal const DecimalNumber.new(this.text)
+  bool operator ==(Object other)
+  int get hashCode
+  final String text
+  double toDouble()
+  int? toInt()
+  String toString()
+sealed class DocumentResult
+  const DocumentResult.new()
+final class ReadDocument extends DocumentResult
+  const ReadDocument.new(this.document)
+  final LocatedDocument document
+final class UnreadableDocument extends DocumentResult
+  const UnreadableDocument.new(this.location, this.message)
+  final Location location
+  final String message
+  String toString()
+final class Event extends EventDeclaration
+  const Event.new({required super.json, required this.type, required this.source, required this.subject, required this.data, required this.channel, required this.mode})
+  final String channel
+  final String data
+  final EventMode mode
+  final String source
+  final String subject
+  final String type
+sealed class EventDeclaration
+  const EventDeclaration.new({required this.json})
+  factory EventDeclaration.read(String name, Object? value)
+  final JsonObject json
+enum EventMode
+  value structured
+  value binary
+final class MalformedEvent extends EventDeclaration with Malformed
+  const MalformedEvent.new({required super.json, required this.faults})
+  final List<ContractFault> faults
+extension type const JsonObject(Map<String, Object?> _json) implements Map<String, Object?>
+  List<Object?> list(String key)
+  JsonObject object(String key)
+  String? string(String key)
+final class LocatedDocument
+  @internal LocatedDocument.bundled({required this.file, required this.root, required Map<String, (String file, int line, int column)> positions})
+  Object? at(String pointer)
+  final String file
+  Location locate(String pointer)
+  final JsonObject root
+  static String segment(String name)
+final class Location
+  const Location.new({required this.file, this.line, this.column, this.pointer = ''})
+  bool operator ==(Object other)
+  final int? column
+  final String file
+  int get hashCode
+  final int? line
+  final String pointer
+  String toString()
+final class ListOutput extends OperationOutput
+  const ListOutput.new(this.element, {this.maxItems})
+  bool operator ==(Object other)
+  final String element
+  int get hashCode
+  final int? maxItems
+  String toString()
+final class Operation extends OperationDeclaration
+  const Operation.new({required super.json, this.rest = const {}, this.input, this.output, this.parameters = const {}, this.subject, this.transition, this.errors = const [], this.emits = const [], this.authoredHandler = false})
+  final bool authoredHandler
+  final List<String> emits
+  final List<String> errors
+  final String? input
+  final OperationOutput? output
+  final Map<String, String> parameters
+  final Map<String, String> rest
+  final Subject? subject
+  final Transition? transition
+sealed class OperationDeclaration
+  const OperationDeclaration.new({required this.json})
+  factory OperationDeclaration.read(String name, Object? value)
+  final JsonObject json
+sealed class OperationOutput
+  const OperationOutput.new()
+final class RuleTransition extends Transition
+  const RuleTransition.new(this.type, this.rule)
+  bool operator ==(Object other)
+  int get hashCode
+  final String rule
+  String toString()
+  final String type
+final class SelectTransition extends Transition
+  const SelectTransition.new(this.select, this.rules)
+  bool operator ==(Object other)
+  int get hashCode
+  final Map<String, RuleTransition> rules
+  final String select
+  String toString()
+final class Subject
+  const Subject.new(this.type, {this.byActor = false})
+  bool operator ==(Object other)
+  final bool byActor
+  int get hashCode
+  String toString()
+  final String type
+sealed class Transition
+  const Transition.new()
+final class TypeOutput extends OperationOutput
+  const TypeOutput.new(this.type)
+  bool operator ==(Object other)
+  int get hashCode
+  String toString()
+  final String type
+final class MalformedOperation extends OperationDeclaration with Malformed
+  const MalformedOperation.new({required super.json, required this.faults})
+  final List<ContractFault> faults
+final class Shape extends ShapeDeclaration
+  const Shape.new({required super.json, required this.source, required this.properties, this.partial = false})
+  final bool partial
+  final Map<String, ShapeProperty> properties
+  final String source
+sealed class ShapeDeclaration
+  const ShapeDeclaration.new({required this.json})
+  factory ShapeDeclaration.read(String name, Object? value)
+  final JsonObject json
+final class ShapeProperty
+  const ShapeProperty.new(this.json, this.role)
+  final JsonObject json
+  final ShapeRole role
+enum ShapeRole
+  value caller
+  value application
+  value storage
+  value derived
+  value actor
+final class MalformedShape extends ShapeDeclaration with Malformed
+  const MalformedShape.new({required super.json, required this.faults})
+  final List<ContractFault> faults
+final class DocumentSource extends LoadedSource
+  DocumentSource.new({required super.name, required this.document})
+  final LocatedDocument document
+sealed class LoadedSource
+  const LoadedSource.new({required this.name, required this.file})
+  final String file
+  final String name
+final class Sources
+  const Sources.new(this.loaded)
+  Object? element(String reference)
+  final Map<String, LoadedSource> loaded
+final class MalformedTiebreaker extends TiebreakerDeclaration with Malformed
+  const MalformedTiebreaker.new({required this.faults})
+  final List<ContractFault> faults
+enum SortDirection
+  value asc
+  value desc
+final class Tiebreaker extends TiebreakerDeclaration
+  const Tiebreaker.new({required this.field, this.direction = SortDirection.asc})
+  bool operator ==(Object other)
+  final SortDirection direction
+  final String field
+  int get hashCode
+  String toString()
+sealed class TiebreakerDeclaration
+  const TiebreakerDeclaration.new()
+  factory TiebreakerDeclaration.read(String pointer, Object? value)
+final class ListType extends TypeExpression
+  const ListType.new(this.element, this.nullableElements)
+  bool operator ==(Object other)
+  final TypeExpression element
+  int get hashCode
+  final bool nullableElements
+final class MapType extends TypeExpression
+  const MapType.new({required this.key, required this.value, required this.nullableValues})
+  bool operator ==(Object other)
+  int get hashCode
+  final TypeExpression key
+  final bool nullableValues
+  final TypeExpression value
+final class NamedType extends TypeExpression
+  const NamedType.new(this.name)
+  bool operator ==(Object other)
+  int get hashCode
+  final String name
+final class ScalarType extends TypeExpression
+  const ScalarType.new({required this.name, this.precision, this.scale})
+  bool operator ==(Object other)
+  int get hashCode
+  final String name
+  final int? precision
+  final int? scale
+final class SetType extends TypeExpression
+  const SetType.new(this.element, this.nullableElements)
+  bool operator ==(Object other)
+  final TypeExpression element
+  int get hashCode
+  final bool nullableElements
+sealed class TypeExpression
+  const TypeExpression.new()
+  List<String> names()
+  static TypeExpression? parse(String text)
+  String toString()
+final class EntityType extends TypeDeclaration
+  const EntityType.new({required super.json, required this.identity, required this.properties})
+  final List<String> identity
+  final Map<String, PropertyDeclaration> properties
+final class EnumType extends TypeDeclaration
+  const EnumType.new({required super.json, required this.members})
+  final List<String> members
+final class ProjectionType extends TypeDeclaration
+  const ProjectionType.new({required super.json, required this.source, required this.paths})
+  final Map<String, String> paths
+  final String source
+final class PropertyDeclaration
+  const PropertyDeclaration.new(this.json, this.type)
+  final JsonObject json
+  String toString()
+  final TypeExpression type
+sealed class TypeDeclaration
+  const TypeDeclaration.new({required this.json})
+  factory TypeDeclaration.read(String name, Object? value)
+  final JsonObject json
+final class UnionType extends TypeDeclaration
+  const UnionType.new({required super.json, required this.discriminator, required this.variants})
+  final String discriminator
+  final Map<String, String> variants
+final class MalformedType extends TypeDeclaration with Malformed
+  const MalformedType.new({required super.json, required this.faults})
+  final List<ContractFault> faults
+final class ValueType extends TypeDeclaration
+  const ValueType.new({required super.json, this.wraps, this.properties = const {}})
+  final Map<String, PropertyDeclaration> properties
+  final ScalarType? wraps
+DocumentResult readDocument(String file, {String? text})
