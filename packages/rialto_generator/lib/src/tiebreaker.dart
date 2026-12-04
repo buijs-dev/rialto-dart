@@ -13,15 +13,15 @@ import 'contract_fault.dart';
 import 'contract_terms.dart';
 import 'declaration_reader.dart';
 
-/// The tiebreaker of a sort (Q1.3), read in the form the specification gives it: a field name, or
-/// `{field, direction}`; a [MalformedTiebreaker] when it is in neither form.
+/// The tiebreaker of a sort (Q1.3), read as a [Tiebreaker], or as a [MalformedTiebreaker] when it is in neither of
+/// its two forms: a field name alone, or `{field, direction}`.
 sealed class TiebreakerDeclaration {
   const TiebreakerDeclaration();
 
-  /// The tiebreaker [value], at [pointer] in the contract.
+  /// Reads [value] as a tiebreaker; [pointer] is where it is in the contract, to locate faults.
   factory TiebreakerDeclaration.read(String pointer, Object? value) {
     if (value is String) {
-      return Tiebreaker(field: value);
+      return _field(pointer, value);
     }
 
     if (value is! Map) {
@@ -37,11 +37,26 @@ sealed class TiebreakerDeclaration {
       malformed: (faults) => MalformedTiebreaker(faults: faults),
     );
   }
+
+  /// Reads the tiebreaker written as its [field] alone.
+  static TiebreakerDeclaration _field(String pointer, String field) {
+    if (TextForm.memberName.matches(field)) {
+      return Tiebreaker(field: field);
+    }
+
+    return MalformedTiebreaker(faults: List.unmodifiable([ContractFault(pointer, TextForm.memberName.faultOf(field))]));
+  }
 }
 
-/// The field a sort falls back on, and its direction: ascending when it declares none (Q1.3).
+/// The field a sort falls back on when the sort fields of two items are equal, and the direction to sort it in
+/// (Q1.3).
+///
+/// Written as the field alone, it sorts ascending; written as `{field, direction}`, it must declare its direction.
 final class Tiebreaker extends TiebreakerDeclaration {
+  /// The name of the field.
   final String field;
+
+  /// The direction to sort the field in.
   final SortDirection direction;
 
   const Tiebreaker({
@@ -50,13 +65,13 @@ final class Tiebreaker extends TiebreakerDeclaration {
   });
 
   static Tiebreaker? _read(DeclarationReader tiebreaker) {
-    final field = tiebreaker.string(Key.field);
-    final direction = tiebreaker.optional(Key.direction, (key) => tiebreaker.choice(key, SortDirection._byText));
+    final field = tiebreaker.string(Key.field, TextForm.memberName);
+    final direction = tiebreaker.choice(Key.direction, SortDirection._byText);
     if (tiebreaker.hasFaults) {
       return null;
     }
 
-    return Tiebreaker(field: field!, direction: direction ?? SortDirection.asc);
+    return Tiebreaker(field: field!, direction: direction!);
   }
 
   @override
@@ -71,14 +86,17 @@ final class Tiebreaker extends TiebreakerDeclaration {
 
 /// The direction of a sort.
 enum SortDirection {
+  /// `asc`: from low to high.
   asc,
+
+  /// `desc`: from high to low.
   desc;
 
   /// Each direction by its text in the contract.
   static const _byText = {Value.asc: asc, Value.desc: desc};
 }
 
-/// A tiebreaker that is in neither form: every fault, with where it is and why.
+/// A tiebreaker that is in neither of its forms, with every fault found in it.
 final class MalformedTiebreaker extends TiebreakerDeclaration with Malformed {
   @override
   final List<ContractFault> faults;

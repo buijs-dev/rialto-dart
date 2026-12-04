@@ -14,40 +14,42 @@ import 'shapes.dart';
 import 'type_expression.dart';
 import 'types.dart';
 
-/// A resolved property path: the declaration of its final property, and whether it crossed or ends in a list or a set.
-typedef ResolvedPath = ({PropertyDeclaration property, bool crossesCollection});
-
-/// Looks up the properties of types and shapes, and resolves property paths.
+/// The result of resolving a property path: the declaration of the property it ends at, whether it passes through or
+/// ends in a list or a set, and whether its value may be null.
 ///
-/// Several kinds of type have no property list of their own: a projection takes its properties from its source, a
-/// shape from the type it shapes, and a union only shares the identity of its variants.
+/// The value may be null when any property on the path is nullable, or when the path passes through a collection
+/// whose elements may be null, such as `list<Address?>` (domain profile, `properties` of a projection).
+typedef ResolvedPath = ({PropertyDeclaration property, bool crossesCollection, bool nullable});
+
+/// Looks up the properties of the types and shapes of a contract, and resolves property paths through them.
+///
+/// Not every type lists its properties: a projection takes them from its source, a shape from the type it selects
+/// from, and a union of entities only has the identity its variants share. This class follows those links, so a
+/// generator does not have to, and stops at a circle instead of looping.
 final class ContractTypes {
   final Contract contract;
 
   const ContractTypes(this.contract);
 
-  /// The properties of a type or shape, following a projection or a shape to its source; for a union the identity
-  /// properties every variant has with the same type. Null for a name that has none, such as an enum, a value that
-  /// wraps a scalar, a union of values, a malformed type or shape, or a projection or shape whose sources go round in
-  /// a circle.
+  /// The properties of the type or shape [name], by name, or null when it has none.
+  ///
+  /// For an entity or a value these are its own; a value without data gives an empty map. A projection gives, for
+  /// each of its properties, the declaration its path ends at, made nullable when the path may meet null; a property
+  /// whose path does not resolve, such as one that leads back to itself, is left out. A shape gives the declarations
+  /// in its source of the properties it selects; the shape's own entry for each, with its role and any narrower
+  /// constraint, is in [Shape.properties]. A union of entities gives the identity properties that every variant has
+  /// under the same name and with the same type, which may be none.
+  ///
+  /// It is null for an enum, a value that wraps a scalar, a union of values, a malformed type or shape, an unknown
+  /// name, and a projection or shape whose sources go round in a circle. When a type and a shape have the same name,
+  /// the type wins.
   Map<String, PropertyDeclaration>? propertiesOf(String name) => _propertiesOf(name, const _Open.none());
 
-  /// The properties a type or shape carries, as declared in its source; for a shape only those it selects.
+  /// Resolves the dotted property [path], such as `destination.city`, starting at the type or shape [root].
   ///
-  /// The shape's own entry of a property, with its role and any constraint it tightens, is in [Shape.properties]:
-  /// this gives the declaration that entry refines, such as its type.
-  Map<String, PropertyDeclaration> carriedProperties(String name) {
-    final properties = propertiesOf(name) ?? const {};
-    final shape = _shape(name);
-    if (shape == null) {
-      return properties;
-    }
-
-    return Map.unmodifiable({for (final key in shape.properties.keys) key: ?properties[key]});
-  }
-
-  /// Resolves the dotted property [path] (`destination.city`) from the type or shape [root], stepping through named
-  /// types and shapes and the elements of lists and sets; null when a segment is not a property of the one before it.
+  /// Each step goes into a named type or shape, or into the element of a list or a set. It does not go into a map or
+  /// a scalar. The result is null when a segment is not a property of what comes before it, such as a property that a
+  /// shape does not select.
   ResolvedPath? resolvePath(String root, String path) => _resolve(root: root, path: path, open: const _Open.none());
 
   Map<String, PropertyDeclaration>? _propertiesOf(String name, _Open open) {
@@ -65,17 +67,24 @@ final class ContractTypes {
     };
   }
 
-  /// The properties of the type the shape [name] shapes; null when [name] is no shape, or a malformed one.
+  /// The properties the shape [name] selects, as its source declares them; null when [name] is not a shape, is a
+  /// malformed one, or when its source has no properties.
   Map<String, PropertyDeclaration>? _propertiesOfShape(String name, _Open open) {
     final shape = _shape(name);
     if (shape == null) {
       return null;
     }
 
-    return _propertiesOf(shape.source, open.withType(name));
+    final source = _propertiesOf(shape.source, open.withType(name));
+    if (source == null) {
+      return null;
+    }
+
+    return Map.unmodifiable({for (final key in shape.properties.keys) key: ?source[key]});
   }
 
-  /// Each property of the projection [name] is the property its source path ends in; none when its source has none.
+  /// Each property of the projection [name] is the property its source path ends in, nullable when the path is; none
+  /// when its source has none.
   Map<String, PropertyDeclaration>? _propertiesOfProjection({
     required String name,
     required ProjectionType projection,
@@ -87,7 +96,7 @@ final class ContractTypes {
 
     return Map.unmodifiable({
       for (final property in projection.paths.keys)
-        property: ?_propertyOf(owner: name, property: property, open: open)?.property,
+        property: ?_projected(_propertyOf(owner: name, property: property, open: open)),
     });
   }
 
@@ -114,8 +123,8 @@ final class ContractTypes {
     return _shape(name)?.source;
   }
 
-  /// The shape [name]; null when it is no shape, a malformed one, or when a type has that name, as a type comes first.
-  /// The shapes are read only when no type has the name.
+  /// The shape [name], or null when it is not a shape, is a malformed one, or when a type has that name, since a type
+  /// comes first. The shapes are read only when no type has the name.
   Shape? _shape(String name) {
     if (contract.types.containsKey(name)) {
       return null;
@@ -150,6 +159,15 @@ final class ContractTypes {
     });
   }
 
+  /// The declaration a projection property resolved to: nullable when its path is.
+  static PropertyDeclaration? _projected(ResolvedPath? resolved) {
+    if (resolved == null) {
+      return null;
+    }
+
+    return resolved.nullable ? resolved.property.asNullable() : resolved.property;
+  }
+
   /// The property [property] of the type or shape [owner], and whether reaching it crossed a list or a set. A shape
   /// gives that of its source. For a projection it resolves the path of that property only, not of every property: a
   /// path may pass through a type that refers back to the projection (`parent.id`, where `parent` is the projection
@@ -167,19 +185,24 @@ final class ContractTypes {
     }
 
     return switch (_propertiesOf(owner, open)?[property]) {
-      final declaration? => (property: declaration, crossesCollection: false),
+      final declaration? => (property: declaration, crossesCollection: false, nullable: declaration.nullable),
       null => null,
     };
   }
 
-  /// The property [property] of the shape [owner]: that of its source. A path may pass through a type that refers
-  /// back to the shape, as for a projection: only a property that leads back to that same property is a circle.
+  /// The property [property] of the shape [owner]: that of its source, when the shape selects it. A path may pass
+  /// through a type that refers back to the shape, as for a projection: only a property that leads back to that same
+  /// property is a circle.
   ResolvedPath? _propertyOfShape({
     required String owner,
     required Shape shape,
     required String property,
     required _Open open,
   }) {
+    if (!shape.properties.containsKey(property)) {
+      return null;
+    }
+
     if (open.hasProperty(owner, property)) {
       return null;
     }
@@ -210,6 +233,7 @@ final class ContractTypes {
     final segments = path.split('.');
     var owner = root;
     var crossesCollection = false;
+    var nullable = false;
 
     for (final (index, segment) in segments.indexed) {
       final resolved = _propertyOf(owner: owner, property: segment, open: open);
@@ -218,14 +242,18 @@ final class ContractTypes {
       }
 
       final property = resolved.property;
-      final (element, isCollection) = _elementOf(property.type);
+      final (element, isCollection, nullableElements) = _elementOf(property.type);
       crossesCollection |= resolved.crossesCollection || isCollection;
+      nullable |= resolved.nullable;
 
       if (index == segments.length - 1) {
-        return (property: property, crossesCollection: crossesCollection);
+        return (property: property, crossesCollection: crossesCollection, nullable: nullable);
       }
 
-      // A scalar has no properties: a further segment does not resolve.
+      // A path that goes on through a nullable element may meet null there.
+      nullable |= nullableElements;
+
+      // A scalar or a map has no properties a path can step into: a further segment does not resolve.
       if (element is! NamedType) {
         return null;
       }
@@ -236,18 +264,12 @@ final class ContractTypes {
     return null;
   }
 
-  /// The element of a list or a set, and true; else [type] itself, and false.
-  static (TypeExpression, bool) _elementOf(TypeExpression type) {
-    if (type is ListType) {
-      return (type.element, true);
-    }
-
-    if (type is SetType) {
-      return (type.element, true);
-    }
-
-    return (type, false);
-  }
+  /// The element of a list or a set, true, and whether its elements may be null; else [type] itself, and false twice.
+  static (TypeExpression, bool, bool) _elementOf(TypeExpression type) => switch (type) {
+    ListType(:final element, :final nullableElements) => (element, true, nullableElements),
+    SetType(:final element, :final nullableElements) => (element, true, nullableElements),
+    ScalarType() || NamedType() || MapType() => (type, false, false),
+  };
 }
 
 /// What is being looked up, so that a circle ends where it meets itself: a projection or shape by its name while its

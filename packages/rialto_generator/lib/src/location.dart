@@ -11,11 +11,19 @@
 
 import 'package:path/path.dart' as p;
 
-/// Where an element of a contract or a source document is: a file, a position in it when known, and a JSON Pointer.
+/// Where an element of a contract or a source document is: the file, the line and column when known, and the JSON
+/// Pointer of the element.
 final class Location {
+  /// The path of the file, as it was given to `readDocument`.
   final String file;
+
+  /// The line, counted from 1, or null when it is not known.
   final int? line;
+
+  /// The column, counted from 1, or null when it is not known.
   final int? column;
+
+  /// The JSON Pointer of the element, or empty for the whole document.
   final String pointer;
 
   const Location({
@@ -32,7 +40,10 @@ final class Location {
   @override
   int get hashCode => Object.hash(file, line, column, pointer);
 
-  /// The file name, the line and column when known and the pointer, such as `shipment.rialto.yaml:12:7 #/types/Order`.
+  /// The location as one line for a diagnostic, such as `shipment.rialto.yaml:12:7 #/types/Order`.
+  ///
+  /// It gives the file name without its directory, then the line and column as far as they are known, then the
+  /// pointer when there is one.
   @override
   String toString() {
     final path = pointer.isNotEmpty ? ' #$pointer' : '';

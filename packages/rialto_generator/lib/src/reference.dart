@@ -9,8 +9,11 @@
 // an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied. See the License for the
 // specific language governing permissions and limitations under the License.
 
-/// A reference `<source>#<location>`, such as `api#/paths/~1things/get`: the name of a source, and the location in
-/// it. Null when [text] is no such reference.
+/// Splits a reference `<source>#<location>`, such as `api#/paths/~1things/get`, into the name of the source and the
+/// location in it.
+///
+/// It returns null only when [text] has no `#` after a non-empty source name; it does not check the form of the name
+/// or the location.
 ({String source, String location})? parseReference(String text) {
   final hash = text.indexOf('#');
   if (hash <= 0) {

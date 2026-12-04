@@ -147,11 +147,9 @@ void main() {
           for (final name in ['A', 'B', 'S', 'T', 'missing']) {
             // When
             void readingProperties() => touch(contractTypes.propertiesOf(name));
-            void readingCarried() => touch(contractTypes.carriedProperties(name));
 
             // Then
             expect(readingProperties, returnsNormally, reason: '$types');
-            expect(readingCarried, returnsNormally, reason: '$types');
 
             for (final path in ['a', 'a.b', 'b.c', '', '.', 'a..b']) {
               // When
@@ -162,6 +160,53 @@ void main() {
             }
           }
         }
+      }
+    });
+
+    test('when a type, a property, a shape or a mapping holds it under each key it may have, then none throws', () {
+      for (final value in hostile) {
+        // Given
+        final contract = Contract(
+          JsonObject({
+            'types': {
+              'E': {..._keys(_typeKeys, value), 'kind': 'entity'},
+              'V': {..._keys(_typeKeys, value), 'kind': 'value'},
+              'N': {..._keys(_typeKeys, value), 'kind': 'enum'},
+              'P': {
+                'kind': 'value',
+                'properties': {'p': _keys(_propertyKeys, value), 'q': _keys(_propertyKeys, value)..['type'] = 'string'},
+              },
+            },
+            'shapes': {
+              'S': {
+                ..._keys(_shapeKeys, value),
+                'properties': {'p': _keys(_shapePropertyKeys, value)},
+              },
+            },
+            'mappings': [
+              value,
+              _keys(_mappingKeys, value),
+              {
+                ..._keys(_mappingKeys, value),
+                'properties': {'p': _keys(_propertyMappingKeys, value)},
+              },
+              {
+                'properties': {
+                  'p': {
+                    'source': _keys(['identity', 'command'], value),
+                    'converter': _keys(['toTarget', 'toSource', 'nulls', 'scope'], value),
+                  },
+                },
+              },
+            ],
+          }),
+        );
+
+        // When
+        void reading() => touch([contract.types, contract.shapes, contract.mappings, contract.faults]);
+
+        // Then
+        expect(reading, returnsNormally, reason: '$value');
       }
     });
 
@@ -429,3 +474,67 @@ Map<String, Object?> _event(Object? value) => {
 
 /// A tiebreaker with [value] under each key the model reads.
 Map<String, Object?> _tiebreaker(Object? value) => {'field': value, 'direction': value};
+
+/// [value] under each of [keys].
+Map<String, Object?> _keys(List<String> keys, Object? value) => {for (final key in keys) key: value};
+
+const _constraintKeys = [
+  'minLength',
+  'maxLength',
+  'minimum',
+  'maximum',
+  'exclusiveMinimum',
+  'exclusiveMaximum',
+  'multipleOf',
+  'minItems',
+  'maxItems',
+  'uniqueItems',
+  'pattern',
+  'format',
+];
+
+const _typeKeys = [
+  'identity',
+  'properties',
+  'aggregateRoot',
+  'invariant',
+  'wraps',
+  'members',
+  'extensible',
+  'description',
+];
+
+const _propertyKeys = [
+  'type',
+  'nullable',
+  'relation',
+  'default',
+  'immutable',
+  'requiredWhen',
+  'absentWhen',
+  'minimumOf',
+  'maximumOf',
+  ..._constraintKeys,
+  'maxSize',
+  'mediaTypes',
+  'description',
+];
+
+const _shapeKeys = ['source', 'partial', 'command', 'strategy', 'description'];
+
+const _shapePropertyKeys = ['role', 'provider', 'via', 'as', 'shape', ..._constraintKeys];
+
+const _mappingKeys = ['source', 'target', 'direction', 'properties', 'ignore', 'variants'];
+
+const _propertyMappingKeys = [
+  'source',
+  'converter',
+  'custom',
+  'version',
+  'presence',
+  'members',
+  'fallback',
+  'unknown',
+  'nullAs',
+  'onDuplicate',
+];

@@ -81,7 +81,7 @@ void main() {
         'list<>',
         'decimal(2,3)',
         'set<decimal(2,3)>',
-        // More digits than a 32-bit integer holds, which the JSON Schema allows.
+        // More digits than K2.12 allows, or than an int holds.
         'decimal(99999999999,2)',
         'decimal(5,99999999999)',
         'decimal(99999999999999999999,2)',
@@ -201,7 +201,7 @@ void main() {
           'Thing': {'kind': 'value'},
         },
         'mappings': [
-          {'source': 'Thing', 'target': 'api#/x'},
+          {'source': 'Thing', 'target': 'api#/x', 'direction': 'toTarget'},
         ],
       }),
     );
@@ -243,7 +243,7 @@ void main() {
       final mappings = contract.mappings;
 
       // Then
-      expect(mappings, hasLength(1));
+      expect((mappings.single as Mapping).target, 'api#/x');
     });
 
     test('when a section it does not have is asked, then it gives an empty one', () {
@@ -273,6 +273,45 @@ void main() {
     test('when a contract has no mappings at all, then it gives an empty list', () {
       // When, then
       expect(Contract(JsonObject({})).mappings, isEmpty);
+    });
+
+    test('when a section and a declaration hold a key twice by its text, then each reports it once, alike', () {
+      // Given
+      final contract = Contract(
+        JsonObject({
+          'shapes': <Object?, Object?>{
+            1: {'source': 'T', 'properties': <String, Object?>{}},
+            '1': {
+              'source': 'T',
+              'properties': <Object?, Object?>{
+                2: {'role': 'caller'},
+                '2': {'role': 'caller'},
+              },
+            },
+          },
+          'mappings': [
+            {
+              'source': 'A',
+              'target': 'B',
+              'direction': 'both',
+              'variants': <Object?, Object?>{3: 'x', '3': 'y'},
+            },
+          ],
+        }),
+      );
+
+      // When
+      final faults = contract.faults;
+
+      // Then
+      expect(faults, [
+        const ContractFault('/shapes', 'has a key twice by its text'),
+        const ContractFault('/shapes/1/properties', 'has a key twice by its text'),
+        // Each entry is read, also the one the other hides: its name is no member name either.
+        const ContractFault('/shapes/1/properties/2', 'is no member name: 2'),
+        const ContractFault('/shapes/1/properties/2', 'is no member name: 2'),
+        const ContractFault('/mappings/0/variants', 'has a key twice by its text'),
+      ]);
     });
   });
 
@@ -370,7 +409,7 @@ void main() {
 
       // Then
       expect((beyond as MalformedOperation).faults, [
-        const ContractFault('/operations/op/maxItems', 'is no whole number that fits an int'),
+        const ContractFault('/operations/op/maxItems', 'is no whole number from 1 to 2147483647'),
       ]);
     });
 
@@ -394,7 +433,7 @@ void main() {
       // Then
       expect(operation.faults, [
         const ContractFault('/operations/op/output', 'is no type, shape or list<T>: bad'),
-        const ContractFault('/operations/op/maxItems', 'is no whole number that fits an int'),
+        const ContractFault('/operations/op/maxItems', 'is no whole number from 1 to 2147483647'),
         const ContractFault('/operations/op/maxItems', 'is only for an output list<T>'),
       ]);
     });
@@ -448,7 +487,7 @@ void main() {
         ({'output': 'list<string>'}, '/output', 'is no type, shape or list<T>: list<string>'),
         ({'output': 'Thing', 'maxItems': 50}, '/maxItems', 'is only for an output list<T>'),
         ({'maxItems': 50}, '/maxItems', 'is only for an output list<T>'),
-        ({'output': 'list<Thing>', 'maxItems': 50.5}, '/maxItems', 'is no whole number that fits an int'),
+        ({'output': 'list<Thing>', 'maxItems': 50.5}, '/maxItems', 'is no whole number from 1 to 2147483647'),
         ({'rest': '/paths'}, '/rest', 'is no reference <source>#<location>: /paths'),
         ({'rest': 1}, '/rest', 'is no reference, nor one per source'),
         (
@@ -486,7 +525,9 @@ void main() {
         ),
         (
           {
-            'transition': {'rules': <String, Object?>{}},
+            'transition': {
+              'rules': {'won': 'Thing.win'},
+            },
           },
           '/transition',
           'has no select',
@@ -535,11 +576,11 @@ void main() {
   group('given the tiebreaker of a list operation', () {
     const pointer = '/operations/op/list/tiebreaker';
 
-    test('when it is a name or has a direction, then it is read, ascending when it declares none (Q1.3)', () {
+    test('Q1.3: a tiebreaker written as its field alone is ascending; as an object, it declares its direction', () {
       // Given
       const tiebreakers = <(Object?, Tiebreaker)>[
         ('id', Tiebreaker(field: 'id')),
-        ({'field': 'id'}, Tiebreaker(field: 'id')),
+        ({'field': 'id', 'direction': 'asc'}, Tiebreaker(field: 'id')),
         ({'field': 'id', 'direction': 'desc'}, Tiebreaker(field: 'id', direction: SortDirection.desc)),
       ];
 
@@ -686,7 +727,6 @@ void main() {
             },
             'Both': {'kind': 'value', 'wraps': 'string', 'properties': <String, Object?>{}},
             'WrapsName': {'kind': 'value', 'wraps': 'Thing'},
-            'Neither': {'kind': 'value'},
             'BadPath': {
               'kind': 'projection',
               'source': 'Thing',
@@ -717,9 +757,8 @@ void main() {
           'NoIdentity': '/types/NoIdentity: has no identity',
           'BadIdentity': '/types/BadIdentity/identity/1: is no string',
           'BadType': '/types/BadType/properties/x/type: is no type expression: list<',
-          'Both': '/types/Both: has both wraps and properties',
+          'Both': '/types/Both/properties: is not with wraps',
           'WrapsName': '/types/WrapsName/wraps: is no scalar a value can wrap: Thing',
-          'Neither': '/types/Neither: has neither wraps nor properties',
           'BadPath': '/types/BadPath/properties/x: is no string',
           'A/b': '/types/A~1b: has no variants',
         },
@@ -786,7 +825,10 @@ void main() {
       final contract = Contract(
         JsonObject({
           'types': <Object?, Object?>{
-            1: {'kind': 'enum', 'members': <Object?>[]},
+            1: {
+              'kind': 'enum',
+              'members': ['a'],
+            },
             '1': {
               'kind': 'value',
               'properties': <Object?, Object?>{
@@ -807,6 +849,8 @@ void main() {
         const ContractFault('/types/1/properties', 'has a key twice by its text'),
         // The entry that the other hides is read too.
         const ContractFault('/types/1/properties/2/type', 'is no string'),
+        const ContractFault('/types/1/properties/2', 'is no member name: 2'),
+        const ContractFault('/types/1/properties/2', 'is no member name: 2'),
       ]);
     });
 
@@ -951,7 +995,7 @@ void main() {
     test('when its channel is no reference <source>#<location>, then it is malformed', () {
       // When
       final event = EventDeclaration.read('E', {
-        'type': 't',
+        'type': 'dev.buijs.thing.closed',
         'source': 's',
         'subject': 'id',
         'data': 'Thing',
@@ -1198,10 +1242,11 @@ void main() {
 
     test('when the properties of a shape, an enum or an unknown name are asked, then only the shape has them', () {
       // When
-      final shape = types.propertiesOf('ThingInput');
+      final shape = typesOf(types.propertiesOf('ThingInput'));
 
       // Then
-      expect(shape!.keys, contains('parts'));
+      // A shape has the declaration in its source of each property it selects, and none it does not select.
+      expect(shape, {'id': 'uuid'});
 
       // When
       final enumeration = types.propertiesOf('Size');
@@ -1216,25 +1261,15 @@ void main() {
       expect(unknown, isNull);
     });
 
-    test('when the carried properties are asked, then a shape carries the declaration of each it selects', () {
+    test('when a path goes through a shape to a property it does not select, then it does not resolve', () {
       // When
-      final shape = typesOf(types.carriedProperties('ThingInput'));
+      final selected = types.resolvePath('ThingInput', 'id');
+      final notSelected = types.resolvePath('ThingInput', 'parts');
 
       // Then
-      // A shape carries the declaration in its source of each property it selects, and none it does not have.
-      expect(shape, {'id': 'uuid'});
-
-      // When
-      final entity = types.carriedProperties('Thing');
-
-      // Then
-      expect(entity.keys, contains('parts'));
-
-      // When
-      final unknown = types.carriedProperties('Ghost');
-
-      // Then
-      expect(unknown, isEmpty);
+      expect(selected?.property.toString(), 'uuid');
+      expect(notSelected, isNull);
+      expect(types.resolvePath('Thing', 'parts'), isNotNull);
     });
 
     test('when a path is resolved through named types and collections, then it says whether it crossed one', () {
@@ -1352,11 +1387,7 @@ void main() {
       // Then
       expect(properties?.keys, ['id']);
 
-      // When
-      final carried = types.carriedProperties('Thing');
-
       // Then
-      expect(carried.keys, ['id']);
       expect(json.read, isNot(contains('shapes')));
     });
 
@@ -1388,10 +1419,10 @@ void main() {
       );
 
       // When
-      final carried = types.carriedProperties('Thing');
+      final properties = types.propertiesOf('Thing');
 
       // Then
-      expect(carried.keys, ['id', 'name']);
+      expect(properties?.keys, ['id', 'name']);
     });
 
     test('when a path goes through a shape, then it crosses a collection as its source does', () {
@@ -1480,10 +1511,11 @@ void main() {
       );
 
       // When
-      final carried = types.carriedProperties('NamesInput');
+      final properties = types.propertiesOf('NamesInput');
 
       // Then
-      expect(carried.clear, throwsUnsupportedError);
+      expect(properties?.keys, ['name']);
+      expect(properties!.clear, throwsUnsupportedError);
     });
 
     test('when the properties of a value that wraps a scalar are asked, then there are none', () {
@@ -1503,6 +1535,41 @@ void main() {
 
       // Then
       expect(properties, isNull);
+    });
+
+    test('when a projection takes its properties from another projection, then it has those of its source', () {
+      // Given
+      final chain = ContractTypes(
+        Contract(
+          JsonObject({
+            'types': {
+              'Thing': {
+                'kind': 'entity',
+                'identity': ['id'],
+                'properties': {
+                  'id': {'type': 'uuid'},
+                },
+              },
+              'Inner': {
+                'kind': 'projection',
+                'source': 'Thing',
+                'properties': ['id'],
+              },
+              'Outer': {
+                'kind': 'projection',
+                'source': 'Inner',
+                'properties': ['id'],
+              },
+            },
+          }),
+        ),
+      );
+
+      // When
+      final properties = chain.propertiesOf('Outer');
+
+      // Then
+      expect(properties!['id']!.type, const ScalarType(name: 'uuid'));
     });
 
     test('when a projection or a shape is its own source, then it has no properties', () {
@@ -1600,12 +1667,106 @@ void main() {
         // Then
         expect(properties, isNull, reason: name);
       }
+    });
+  });
 
+  group('given a projection whose path may meet null', () {
+    final types = ContractTypes(
+      Contract(
+        JsonObject({
+          'types': {
+            'Shipment': {
+              'kind': 'entity',
+              'identity': ['id'],
+              'properties': {
+                'id': {'type': 'uuid'},
+                'note': {'type': 'string', 'nullable': true},
+                'destination': {'type': 'Address', 'nullable': true},
+                'origin': {'type': 'Address'},
+                'stops': {'type': 'list<Address?>'},
+                'legs': {'type': 'list<Address>'},
+              },
+            },
+            'Address': {
+              'kind': 'value',
+              'properties': {
+                'city': {'type': 'string', 'maxLength': 80, 'description': 'The city.'},
+              },
+            },
+            'ShipmentCity': {
+              'kind': 'projection',
+              'source': 'Shipment',
+              'properties': {
+                'id': 'id',
+                'note': 'note',
+                'city': 'destination.city',
+                'originCity': 'origin.city',
+                'stopCity': 'stops.city',
+                'legCity': 'legs.city',
+                'stops': 'stops',
+              },
+            },
+            'CityOnly': {
+              'kind': 'projection',
+              'source': 'ShipmentCity',
+              'properties': ['city', 'originCity'],
+            },
+          },
+        }),
+      ),
+    );
+
+    test('when the properties are asked, then each is nullable when any property on its path is', () {
       // When
-      final carried = malformed.carriedProperties('ThingInput');
+      final properties = types.propertiesOf('ShipmentCity')!;
 
       // Then
-      expect(carried, isEmpty);
+      expect(
+        {for (final MapEntry(:key, :value) in properties.entries) key: value.nullable},
+        {
+          'id': false,
+          'note': true,
+          'city': true,
+          'originCity': false,
+          'stopCity': true,
+          'legCity': false,
+          // A path that ends in the list holds its nullable elements in its type, not as a null list.
+          'stops': false,
+        },
+      );
+      final city = properties['city']!;
+      expect(
+        [city.type, city.constraints.maxLength, city.description],
+        [
+          const ScalarType(name: 'string'),
+          80,
+          'The city.',
+        ],
+      );
+    });
+
+    test('when a projection takes its properties from another projection, then it keeps their nullability', () {
+      // When
+      final properties = types.propertiesOf('CityOnly')!;
+
+      // Then
+      expect([properties['city']!.nullable, properties['originCity']!.nullable], [true, false]);
+    });
+
+    test('when a path is resolved, then it says whether its value may be null', () {
+      for (final (path, nullable) in [
+        ('destination.city', true),
+        ('origin.city', false),
+        ('stops.city', true),
+        ('legs.city', false),
+        ('note', true),
+      ]) {
+        // When
+        final resolved = types.resolvePath('Shipment', path);
+
+        // Then
+        expect(resolved!.nullable, nullable, reason: path);
+      }
     });
   });
 }

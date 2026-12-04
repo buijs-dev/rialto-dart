@@ -235,18 +235,36 @@ void main() {
   });
 
   group('given a decimal type expression', () {
-    test('when its precision is at the bound of a 32-bit integer, then it parses; one beyond, then it does not', () {
-      // When
-      final atBound = TypeExpression.parse('decimal(2147483647,0)');
-      final beyond = TypeExpression.parse('decimal(2147483648,0)');
+    test('K2.12: a decimal precision is 1 to 38, and its scale 0 to its precision', () {
+      for (final (text, expected) in [
+        ('decimal(1,0)', const ScalarType(name: 'decimal', precision: 1, scale: 0)),
+        ('decimal(10,0)', const ScalarType(name: 'decimal', precision: 10, scale: 0)),
+        ('decimal(38,38)', const ScalarType(name: 'decimal', precision: 38, scale: 38)),
+        ('decimal', const ScalarType(name: 'decimal')),
+        ('decimal(0,0)', null),
+        ('decimal(39,2)', null),
+        ('decimal(2147483647,0)', null),
+      ]) {
+        // When
+        final type = TypeExpression.parse(text);
 
-      // Then
-      expect(atBound, const ScalarType(name: 'decimal', precision: 2147483647, scale: 0));
-      expect(beyond, isNull);
+        // Then
+        expect(type, expected, reason: text);
+      }
+    });
+
+    test('K2.12: a decimal precision or scale has no leading zero, and there is no decimal(p)', () {
+      for (final text in ['decimal(010,2)', 'decimal(10,02)', 'decimal(00,0)', 'decimal(10)']) {
+        // When
+        final type = TypeExpression.parse(text);
+
+        // Then
+        expect(type, isNull, reason: text);
+      }
     });
 
     test('when its scale equals its precision or is zero, then it parses', () {
-      for (final (text, precision, scale) in [('decimal(0,0)', 0, 0), ('decimal(5,5)', 5, 5), ('decimal(5,0)', 5, 0)]) {
+      for (final (text, precision, scale) in [('decimal(1,1)', 1, 1), ('decimal(5,5)', 5, 5), ('decimal(5,0)', 5, 0)]) {
         // When
         final type = TypeExpression.parse(text);
 

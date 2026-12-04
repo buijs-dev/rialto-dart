@@ -9,12 +9,16 @@
 // an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied. See the License for the
 // specific language governing permissions and limitations under the License.
 
-/// A fault in the form of the contract: where it is, as a JSON Pointer, and why.
+/// A place where the contract does not have the form the specification gives it: where, as a JSON Pointer, and why.
 ///
-/// A generator locates it with `LocatedDocument.locate` of the contract document.
+/// To report it with a file, line and column, pass [pointer] to `LocatedDocument.locate` of the contract document.
 final class ContractFault {
-  /// The JSON Pointer of the fault in the contract, such as `/types/Thing/properties/id/type`.
+  /// The JSON Pointer of the faulty element in the contract, such as `/types/Thing/properties/id/type`.
+  ///
+  /// It points at the faulty key when there is one, and at the object that lacks a key when a key is missing.
   final String pointer;
+
+  /// What is wrong, phrased to follow the element, such as `is no boolean` or `has no source`.
   final String message;
 
   const ContractFault(
@@ -32,9 +36,13 @@ final class ContractFault {
   String toString() => '$pointer: $message';
 }
 
-/// A declaration that is not in the form the specification gives it, such as a `MalformedType`: every fault, with
-/// where it is and why.
+/// What every malformed declaration is, such as a `MalformedType`: a declaration that does not have the form the
+/// specification gives it, with every fault found in it.
+///
+/// Use it to handle the malformed declarations of every section alike, as in
+/// `if (declaration case Malformed(:final faults))`.
 mixin Malformed {
+  /// Every fault found in the declaration; never empty.
   List<ContractFault> get faults;
 
   @override

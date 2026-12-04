@@ -11,56 +11,77 @@
 
 import 'contract_fault.dart';
 import 'contract_terms.dart';
+import 'declaration_reader.dart';
 import 'events.dart';
 import 'json_object.dart';
 import 'json_values.dart';
+import 'mappings.dart';
 import 'operations.dart';
 import 'shapes.dart';
 import 'types.dart';
 
-/// A validated Rialto contract, as plain JSON values with typed access to its sections.
+/// A Rialto contract that the `rialto` command line has validated and bundled, with typed access to its sections.
 ///
-/// No access throws: a value that is absent, or not in the form the specification gives it, reads as null or empty;
-/// a type, shape, operation or event not in its form reads as [Malformed], such as a [MalformedType], with every
-/// fault.
+/// Start with [faults]: when it is empty, every declaration in [types], [shapes], [operations], [events] and
+/// [mappings] is in its typed form, and a generator can switch over them without meeting a malformed one. The other
+/// sections, such as [sources] or [storage], are still plain JSON objects.
 ///
-/// It reads [json] as it is on the first access of each section and of [faults], and keeps what it read: the JSON a
-/// contract is made from is not changed afterwards, as that of a document `readDocument` read cannot be.
+/// No access throws. A value that is absent, or not in the form the specification gives it, reads as null or empty,
+/// and a declaration that is not in its form reads as [Malformed], such as a [MalformedType], with every fault: faulty
+/// input is never silently dropped.
+///
+/// Each typed section is read once, on its first access, and then kept. So do not change [json] after creating the
+/// contract; the JSON of a document that `readDocument` read is unmodifiable anyway.
 final class Contract {
+  /// The whole contract as plain JSON values.
   final JsonObject json;
 
-  /// The types by name, each read once, on the first access: in the form its kind gives it, or a [MalformedType]
-  /// with every fault.
+  /// The types, by name: each in the class of its kind, or a [MalformedType] with every fault.
   late final Map<String, TypeDeclaration> types = _read(Key.types, TypeDeclaration.read);
 
-  /// The shapes by name, each read once, on the first access: a [Shape], or a [MalformedShape] with every fault.
+  /// The shapes, by name: each a [Shape], or a [MalformedShape] with every fault.
   late final Map<String, ShapeDeclaration> shapes = _read(Key.shapes, ShapeDeclaration.read);
 
-  /// The operations by name, each read once, on the first access: an [Operation], or a [MalformedOperation] with
-  /// every fault.
+  /// The operations, by name: each an [Operation], or a [MalformedOperation] with every fault.
   late final Map<String, OperationDeclaration> operations = _read(Key.operations, OperationDeclaration.read);
 
-  /// The events by name, each read once, on the first access: an [Event], or a [MalformedEvent] with every fault.
+  /// The events, by name: each an [Event], or a [MalformedEvent] with every fault.
   late final Map<String, EventDeclaration> events = _read(Key.events, EventDeclaration.read);
 
-  /// Every fault of the types, shapes, operations and events, read once, on the first access: empty when none is
-  /// malformed. A section that is there but is no object is a fault, and so is one that holds a name twice by its
-  /// text, such as `1` and `'1'` in a map made in Dart: one declaration hides the other, whose faults are given too.
+  /// The entries of `mappings`, in order: each a [Mapping], or a [MalformedMapping] with every fault.
+  ///
+  /// It is empty when the contract has no mappings, and also when `mappings` is not a list, which [faults] then
+  /// reports.
+  late final List<MappingDeclaration> mappings = List.unmodifiable([
+    for (final (index, value) in asList(json[Key.mappings]).indexed) MappingDeclaration.read(index, value),
+  ]);
+
+  /// Every fault in the types, shapes, operations, events and mappings; empty when the contract has none.
+  ///
+  /// Besides the faults of each malformed declaration, it reports a section that is present but has the wrong form:
+  /// not an object, or for `mappings` not a list. It also reports a section that holds the same name twice, which can
+  /// only happen in a map made in Dart, such as one with the keys `1` and `'1'`. The section maps can hold only one
+  /// of the two, so the faults of the hidden declaration are given here too.
+  ///
+  /// It does not cover what this model does not type yet, such as the sections held as plain JSON or the `list` of an
+  /// operation; a tiebreaker, which a generator reads with `TiebreakerDeclaration.read`, reports its own faults.
   late final List<ContractFault> faults = List.unmodifiable([
     ..._sectionFaults(name: Key.types, declarations: types, read: TypeDeclaration.read),
     ..._sectionFaults(name: Key.shapes, declarations: shapes, read: ShapeDeclaration.read),
     ..._sectionFaults(name: Key.operations, declarations: operations, read: OperationDeclaration.read),
     ..._sectionFaults(name: Key.events, declarations: events, read: EventDeclaration.read),
+    ..._mappingFaults(),
   ]);
 
   Contract(this.json);
 
-  /// The version of the contract format, such as `1.0.0`; null when the contract has none.
+  /// The version of the contract format (`rialto`), such as `1.0.0`, or null when the contract has none.
   String? get rialto => json.string(Key.rialto);
 
-  /// `info.version`, the version of the contract itself; null when the contract has none.
+  /// The version of the contract itself (`info.version`), or null when the contract has none.
   String? get version => info.string(Key.version);
 
+  /// The `info` section, or an empty object when the contract has none; the same holds for the sections below.
   JsonObject get info => json.object(Key.info);
   JsonObject get sources => json.object(Key.sources);
   JsonObject get streams => json.object(Key.streams);
@@ -70,10 +91,10 @@ final class Contract {
   JsonObject get navigation => json.object(Key.navigation);
   JsonObject get errors => json.object(Key.errors);
   JsonObject get auth => json.object(Key.auth);
-  List<Object?> get mappings => json.list(Key.mappings);
 
-  /// The faults of the section [name]: those of its [declarations], as read once. Only when a name hides another of
-  /// the same text are its entries read again, each as [read] reads it, as the hidden one is not among them.
+  /// The faults of the section [name]: those of its [declarations], which are already read. Only when one name
+  /// hides another with the same text are the entries read again with [read], because [declarations] lacks the
+  /// hidden one.
   List<ContractFault> _sectionFaults({
     required String name,
     required Map<String, Object> declarations,
@@ -84,17 +105,18 @@ final class Contract {
       return _notObjectFaults(name);
     }
 
-    if (asMap(section).length == section.length) {
+    final keyTwice = keyTwiceFault(pointer: '/$name', value: section, json: asMap(section));
+    if (keyTwice == null) {
       return _faultsOf(declarations.values);
     }
 
     return [
-      ContractFault('/$name', 'has a key twice by its text'),
+      keyTwice,
       ..._faultsOf([for (final MapEntry(:key, :value) in section.entries) read('$key', value)]),
     ];
   }
 
-  /// The fault of the section [name] that is no object: none when the contract does not have it.
+  /// The fault of the section [name] when it is not an object; none when the contract does not have the section.
   List<ContractFault> _notObjectFaults(String name) {
     if (!json.containsKey(name)) {
       return const [];
@@ -103,13 +125,22 @@ final class Contract {
     return [ContractFault('/$name', 'is no object')];
   }
 
-  /// The faults of each malformed one of [declarations].
+  /// The faults of the mappings: that `mappings` is not a list, or else those of each malformed entry.
+  List<ContractFault> _mappingFaults() {
+    if (json.containsKey(Key.mappings) && json[Key.mappings] is! List) {
+      return [ContractFault('/${Key.mappings}', 'is no list')];
+    }
+
+    return _faultsOf(mappings);
+  }
+
+  /// The faults of each malformed declaration among [declarations].
   static List<ContractFault> _faultsOf(Iterable<Object> declarations) => [
     for (final declaration in declarations)
       if (declaration case Malformed(:final faults)) ...faults,
   ];
 
-  /// Each declaration of the section [name], as [read] reads it.
+  /// Reads each declaration of the section [name] with [read].
   Map<String, T> _read<T>(String name, T Function(String name, Object? value) read) => Map.unmodifiable({
     for (final MapEntry(:key, :value) in asMap(json[name]).entries) key: read(key, value),
   });

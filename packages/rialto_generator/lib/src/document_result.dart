@@ -12,24 +12,32 @@
 import 'located_document.dart';
 import 'location.dart';
 
-/// What reading a document gave: the document, or why it could not be read. `readDocument` gives it, so that a
-/// generator reports a document it cannot read instead of throwing.
+/// The result of `readDocument`: the [ReadDocument], or an [UnreadableDocument] that says where and why it could not
+/// be read.
+///
+/// Reading a document never throws, so a generator can report an unreadable file like any other diagnostic.
 sealed class DocumentResult {
   const DocumentResult();
 }
 
-/// The document was read.
+/// A document that was read.
 final class ReadDocument extends DocumentResult {
+  /// The document, with the location of every element.
   final LocatedDocument document;
 
   const ReadDocument(this.document);
 }
 
-/// The document could not be read: the file is missing or not UTF-8, the text is no YAML, holds a key twice or a
-/// second document, or is not a mapping.
+/// A document that could not be read, with where and why.
+///
+/// That happens when the file is missing or not UTF-8, when the text is not YAML, holds a key twice, holds a second
+/// document or is not a mapping, and when it holds YAML that `package:yaml` cannot read, such as some tagged numbers
+/// (see `readDocument`).
 final class UnreadableDocument extends DocumentResult {
-  /// The file, and the line and column of the fault when the text has one.
+  /// The file, with the line and column of the fault when the fault is in the text.
   final Location location;
+
+  /// Why the document could not be read.
   final String message;
 
   const UnreadableDocument(
