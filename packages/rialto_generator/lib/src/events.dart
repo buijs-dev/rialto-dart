@@ -16,18 +16,23 @@ import 'json_object.dart';
 import 'json_pointer.dart';
 import 'json_values.dart';
 
-/// An event of the contract's `events`, read in the form the specification gives it; a [MalformedEvent] when it is
-/// not in that form.
+/// One entry of the contract's `events`, read as an [Event], or as a [MalformedEvent] when the entry does not have the
+/// form the specification gives it.
 ///
-/// Reading checks that each required key is there, that each key holds the JSON type the specification gives it,
-/// and that each value is one the specification names; the `rialto` command line validates the rest.
+/// Reading checks the form of every key it reads. It does not check what needs the rest of the contract or the
+/// sources, such as whether the subject is a path of the data, or whether the channel is one of an `asyncapi`
+/// source: the `rialto` command line has validated that before a generator runs.
 sealed class EventDeclaration {
-  /// The event as written, with the keys the model does not read, such as `description`.
+  /// The event exactly as written in the contract, including the keys this model does not read, such as
+  /// `description`.
   final JsonObject json;
 
   const EventDeclaration({required this.json});
 
-  /// The event [name] of a contract's `events`, as [value] holds it.
+  /// Reads [value] as the event called [name] in the contract's `events`.
+  ///
+  /// The name only serves to locate faults. `Contract.events` calls this for every entry, so a generator rarely needs
+  /// to.
   factory EventDeclaration.read(String name, Object? value) => readDeclaration(
     pointer: '/${Key.events}/${pointerSegment(name)}',
     value: value,
@@ -36,23 +41,27 @@ sealed class EventDeclaration {
   );
 }
 
-/// A CloudEvent the application publishes: its attributes, the type of its data, and the channel it goes to.
+/// A CloudEvent that the application publishes: its attributes, the type of its data, and the channel it goes to.
+///
+/// Every key is required, so each field always holds a value.
 final class Event extends EventDeclaration {
   /// The CloudEvents `type`, such as `dev.buijs.shipment.created`.
   final String type;
 
-  /// The CloudEvents `source`.
+  /// The CloudEvents `source`, which identifies the context in which the event happened.
   final String source;
 
-  /// The property path of the data that is the CloudEvents `subject`.
+  /// The property path in the data whose value becomes the CloudEvents `subject`, such as `id`.
   final String subject;
 
-  /// The type of its data.
+  /// The name of the type of the event's data.
   final String data;
 
-  /// The channel it goes to, as a reference such as `events#/channels/shipments`.
+  /// The channel the event is published on, as a reference into an `asyncapi` source, such as
+  /// `events#/channels/shipments`.
   final String channel;
 
+  /// How the event is written on its channel.
   final EventMode mode;
 
   const Event({
@@ -66,11 +75,11 @@ final class Event extends EventDeclaration {
   });
 
   static Event? _read(DeclarationReader event) {
-    final type = event.string(Key.type);
-    final source = event.string(Key.source);
-    final subject = event.string(Key.subject);
-    final data = event.string(Key.data);
-    final channel = event.reference(Key.channel);
+    final type = event.string(Key.type, TextForm.eventType);
+    final source = event.string(Key.source, TextForm.text);
+    final subject = event.string(Key.subject, TextForm.propertyPath);
+    final data = event.string(Key.data, TextForm.typeName);
+    final channel = event.string(Key.channel, TextForm.externalRef);
     final mode = event.choice(Key.mode, EventMode._byText);
     if (event.hasFaults) {
       return null;
@@ -88,17 +97,22 @@ final class Event extends EventDeclaration {
   }
 }
 
-/// How an event is written on its channel: with its attributes in the message (`structured`), or in its headers
-/// (`binary`).
+/// How an event is written on its channel, as the CloudEvents content modes define it.
 enum EventMode {
+  /// `structured`: the attributes and the data are encoded together in the message body.
   structured,
+
+  /// `binary`: the attributes go in the message headers, and the data alone is the body.
   binary;
 
   /// Each mode by its text in the contract.
   static const _byText = {Value.structured: structured, Value.binary: binary};
 }
 
-/// An event that is not in the form the specification gives it: every fault, with where it is and why.
+/// An event that does not have the form the specification gives it, with every fault found in it.
+///
+/// An event is malformed as a whole as soon as one of its keys is faulty. Report its [faults] and do not generate
+/// from it.
 final class MalformedEvent extends EventDeclaration with Malformed {
   @override
   final List<ContractFault> faults;

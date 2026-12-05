@@ -10,18 +10,18 @@
 // specific language governing permissions and limitations under the License.
 
 import 'contract_fault.dart';
+import 'contract_terms.dart';
 import 'decimal_number.dart';
 import 'json_object.dart';
 import 'json_pointer.dart';
 import 'json_values.dart';
-import 'reference.dart';
 
-/// Reads [value], the declaration at [pointer]: what [read] reads of it, when it is an object and reads without a
-/// fault; else [malformed], with every fault.
+/// Reads [value], the declaration at [pointer], with [read], or gives [malformed] with every fault when [value] is not
+/// an object or reading it records a fault.
 ///
-/// Each declaration of a section reads this way, so that faulty input always gives a malformed declaration: it is
-/// never ignored, nor read as null. A read that records a fault gives null, and so does [read] when one of the values
-/// it needs is null; this function is the one place that checks for faults.
+/// Every declaration of a section is read this way, so that faulty input always gives a malformed declaration and is
+/// never ignored or read as null. A single read gives null when it records a fault, and [read] gives null when a
+/// value it needs is null; this function is the one place that turns recorded faults into a malformed declaration.
 T readDeclaration<T extends Object>({
   required String pointer,
   required Object? value,
@@ -37,19 +37,39 @@ T readDeclaration<T extends Object>({
   return result != null && faults.isEmpty ? result : malformed(List.unmodifiable(faults));
 }
 
-/// Reads the keys of one object of a declaration. A read gives null when the key is not in its form, and records
-/// that fault for the whole declaration: the reader of a nested object records in the same list.
+/// The fault of the object [value] at [pointer] when it holds two keys with the same text, such as `1` and `'1'` in a
+/// map made in Dart, because one would hide the other; null when it does not. [json] is [value] as `asMap` reads it.
+ContractFault? keyTwiceFault({
+  required String pointer,
+  required Map<Object?, Object?> value,
+  required Map<String, Object?> json,
+}) => json.length == value.length ? null : ContractFault(pointer, 'has a key twice by its text');
+
+/// Reads the keys of one object in a declaration, and records a fault for each key that is not in its form.
 ///
-/// It checks what the model gives typed: that a required key is there, that a key holds the JSON type the
-/// specification gives it, that a value is one the specification names, and that a reference has the form
-/// `<source>#<location>`. It does not check a name against its pattern, a count, or whether a name or a reference
-/// refers to something that exists: the `rialto` command line validates those.
+/// A read gives null when its key is not in its form, and records the fault for the whole declaration: the reader of
+/// a nested object records in the same list, so one fault anywhere makes the whole declaration malformed.
+///
+/// It checks the form that the JSON Schema of the contract format gives each key it reads: that a required key is
+/// there, that a key holds the JSON type the schema gives it, that a value is one the schema names, that a text has
+/// its form ([TextForm]), such as a type name or a property path, that a number is in its range, that a list holds
+/// no element twice and has as many as it needs, and that a key is only there with the keys it goes with.
+///
+/// It leaves to the `rialto` command line what needs more than the object itself, and two checks of the schema
+/// besides: that a name or a reference refers to something that exists and is of the right kind, that a rule between
+/// declarations holds, such as that a projection path ends at a property, that a `pattern` is an ECMA-262 regular
+/// expression, and that an object has no key the schema does not give it.
 final class DeclarationReader {
   /// 2^63: a double from here up, or below its negative, does not fit an `int`.
   static const _intLimit = 9223372036854775808.0;
 
+  /// The largest whole number the contract format allows for a length, count or size: the largest `int32`.
+  static const _int32Max = 2147483647;
+
   /// The JSON Pointer of the object in the contract.
   final String pointer;
+
+  /// The object as written.
   final JsonObject json;
 
   /// The faults of the whole declaration.
@@ -61,49 +81,78 @@ final class DeclarationReader {
     required List<ContractFault> faults,
   }) : _faults = faults;
 
-  /// The reader of the object [value] at [pointer]. A key that is not a string is read as its text, and two keys
-  /// with the same text, such as `1` and `'1'` in a map made in Dart, are a fault: one would hide the other.
+  /// The reader of the object [value] at [pointer].
+  ///
+  /// A key that is not a string is read as its text, and two keys with the same text, such as `1` and `'1'` in a map
+  /// made in Dart, are a fault, because one would hide the other.
   factory DeclarationReader._of({
     required String pointer,
     required Map<Object?, Object?> value,
     required List<ContractFault> faults,
   }) {
     final json = asMap(value);
-    if (json.length != value.length) {
-      faults.add(ContractFault(pointer, 'has a key twice by its text'));
+    if (keyTwiceFault(pointer: pointer, value: value, json: json) case final fault?) {
+      faults.add(fault);
     }
 
     return DeclarationReader._(pointer: pointer, json: JsonObject(json), faults: faults);
   }
 
-  /// The JSON Pointer of [key] of this object.
+  /// The JSON Pointer of [key] in this object.
   String at(String key) => '$pointer/${pointerSegment(key)}';
 
+  /// Whether this object has [key].
   bool has(String key) => json.containsKey(key);
 
-  /// Whether a fault is recorded for the declaration, by this reader or by another reader of it. A read gives null
-  /// only when it records a fault, so without one, every read that is not [optional] holds a value: a `_read` checks
-  /// this once after its reads, and may then assert that each holds one.
+  /// Whether a fault has been recorded for the declaration, by this reader or by another reader of it.
+  ///
+  /// A read gives null only when it records a fault. So when there is none, every read that is not [optional] holds a
+  /// value: a `_read` checks this once after its reads, and may then assert that each one holds a value.
   bool get hasFaults => _faults.isNotEmpty;
 
-  /// Records the fault [message] at [pointer]. Null, so that a read can end in it.
+  /// Records the fault [message] at [pointer], and gives null, so that a read can end with it.
   Null fault(String pointer, String message) {
     _faults.add(ContractFault(pointer, message));
     return null;
   }
 
-  /// What [read] reads of [key] when this object has it, such as `optional('input', string)`; else null.
+  /// What [read] reads of [key] when this object has it, such as `optional('input', string)`, or null when it does
+  /// not.
   T? optional<T>(String key, T? Function(String key) read) => has(key) ? read(key) : null;
 
-  String? string(String key) {
-    final value = json[key];
-    if (value is String) {
-      return value;
+  /// Records the fault [message] when this object does not have [key], which another key it has needs.
+  void require(String key, String message) {
+    if (!has(key)) {
+      fault(pointer, message);
     }
-
-    return _wrong(key, 'is no string');
   }
 
+  /// Records the fault [message] at [key] when this object has it, though the other keys it has do not allow it.
+  void disallow(String key, String message) {
+    if (has(key)) {
+      fault(at(key), message);
+    }
+  }
+
+  /// Records a fault when the list or object under [key] holds fewer than [count] elements or entries.
+  ///
+  /// A value that is neither a list nor an object is left to the read of [key], which reports it.
+  void atLeast(String key, int count) {
+    if (_lengthOf(json[key]) case final length? when length < count) {
+      fault(at(key), 'has fewer than $count');
+    }
+  }
+
+  /// The string under [key]; with [form], only a string in that form.
+  String? string(String key, [TextForm? form]) {
+    if (!has(key)) {
+      return fault(pointer, 'has no $key');
+    }
+
+    return _text(at(key), json[key], form);
+  }
+
+  /// The boolean under [key].
   bool? boolean(String key) {
     final value = json[key];
     if (value is bool) {
@@ -113,48 +162,105 @@ final class DeclarationReader {
     return _wrong(key, 'is no boolean');
   }
 
-  /// The whole number under [key], also when written as `50.0` or `5e1`; a fraction, or a number beyond an `int`,
-  /// is not one.
-  int? integer(String key) => switch (_whole(json[key])) {
-    final whole? => whole,
-    null => _wrong(key, 'is no whole number that fits an int'),
+  /// The whole number under [key], from [minimum] up to the largest `int32`.
+  ///
+  /// A number written as `50.0` or `5e1` counts as the whole number 50; a number with a fraction is a fault.
+  int? integer(String key, [int minimum = 0]) {
+    final whole = _whole(json[key]);
+    if (whole == null) {
+      return _wrong(key, _rangeFault(minimum));
+    }
+
+    if (whole < minimum || whole > _int32Max) {
+      return fault(at(key), _rangeFault(minimum));
+    }
+
+    return whole;
+  }
+
+  /// The number under [key], exactly: an integer, also one beyond an `int`, or a number with a fraction or an
+  /// exponent. A `double` from a map made in Dart is read as its shortest text; NaN and the infinities are a fault.
+  DecimalNumber? number(String key) => switch (asNumber(json[key])) {
+    final number? => number,
+    null => _wrong(key, 'is no number'),
   };
 
-  /// The value that the string under [key] names, by its text in the contract, as [byText] gives each.
+  /// The number under [key], which must be greater than zero.
+  DecimalNumber? positiveNumber(String key) {
+    final number = this.number(key);
+    if (number == null) {
+      return null;
+    }
+
+    if (_isPositive(number)) {
+      return number;
+    }
+
+    return fault(at(key), 'is not above zero: $number');
+  }
+
+  /// True when [key] holds `true`, the only value the key may hold, such as `uniqueItems: true`.
+  bool? flag(String key) {
+    final held = boolean(key);
+    if (held == null) {
+      return null;
+    }
+
+    if (!held) {
+      return fault(at(key), 'is not true: $held');
+    }
+
+    return true;
+  }
+
+  /// True when [key] holds [value], the only text the key may hold, such as `handler: authored`.
+  bool? constant(String key, String value) {
+    final held = string(key);
+    if (held == null) {
+      return null;
+    }
+
+    if (held != value) {
+      return fault(at(key), 'is not $value: $held');
+    }
+
+    return true;
+  }
+
+  /// The value that the string under [key] names, looked up in [byText].
   T? choice<T extends Object>(String key, Map<String, T> byText) {
     final text = string(key);
     if (text == null) {
       return null;
     }
 
-    return byText[text] ?? fault(at(key), 'is none of ${byText.keys.join(', ')}: $text');
+    return _named(at(key), text, byText);
   }
 
-  /// The reference `<source>#<location>` under [key], such as `api#/paths/~1things/get`.
-  String? reference(String key) {
-    final text = string(key);
-    if (text == null) {
-      return null;
-    }
-
-    if (parseReference(text) == null) {
-      return fault(at(key), 'is no reference <source>#<location>: $text');
-    }
-
-    return text;
+  /// The list of strings under [key], with no string twice; with [form], each in that form.
+  List<String>? strings(String key, [TextForm? form]) {
+    final texts = _items(key, (pointer, item) => _text(pointer, item, form));
+    _unique(key);
+    return texts;
   }
 
-  /// The list of strings under [key].
-  List<String>? strings(String key) {
-    final items = json[key];
-    if (items is! List) {
-      return _wrong(key, 'is no list');
-    }
+  /// The values that the list of strings under [key] names, looked up in [byText], with no string twice.
+  List<T>? choices<T extends Object>(String key, Map<String, T> byText) {
+    final values = _items(
+      key,
+      (pointer, item) => switch (_text(pointer, item, null)) {
+        final text? => _named(pointer, text, byText),
+        null => null,
+      },
+    );
 
-    return _complete([
-      for (final (index, item) in items.indexed) item is String ? item : fault('${at(key)}/$index', 'is no string'),
-    ]);
+    _unique(key);
+    return values;
   }
+
+  /// Records a fault at each place in the value under [key] that is not a JSON value: null, a boolean, a finite
+  /// number, a string, or an array or object of those.
+  void checkJsonValue(String key) => _checkJson(at(key), json[key]);
 
   /// The object under [key].
   DeclarationReader? object(String key) {
@@ -176,9 +282,15 @@ final class DeclarationReader {
     return read(object);
   }
 
-  /// Per key of the object under [key], what [read] reads of that key in it. Each entry is read, also one that
-  /// another with the same text hides, so that its faults are recorded too.
-  Map<String, T>? each<T extends Object>(String key, T? Function(DeclarationReader entries, String name) read) {
+  /// What [read] reads of each entry of the object under [key], by the name of the entry; with [names], each name
+  /// must have that form.
+  ///
+  /// Every entry is read, also one that another entry with the same text hides, so that its faults are recorded too.
+  Map<String, T>? each<T extends Object>({
+    required String key,
+    required T? Function(DeclarationReader entries, String name) read,
+    TextForm? names,
+  }) {
     final entries = object(key);
     if (entries == null) {
       return null;
@@ -187,10 +299,10 @@ final class DeclarationReader {
     final value = json[key] as Map;
     final values = <String, T?>{
       for (final MapEntry(key: name, value: entry) in value.entries)
-        '$name': read(entries._entry('$name', entry), '$name'),
+        '$name': entries._entryNamed(name: '$name', entry: entry, form: names, read: read),
     };
 
-    // A name that hides another of the same text leaves fewer values than entries: the whole is not read.
+    // A name that hides another with the same text leaves fewer values than entries, so the whole is not read.
     if (values.length != value.length) {
       return null;
     }
@@ -198,18 +310,133 @@ final class DeclarationReader {
     return _completeMap(values);
   }
 
-  /// A reader of this object that holds only [entry] under [name], with the faults of the whole declaration.
-  DeclarationReader _entry(String name, Object? entry) =>
-      DeclarationReader._(pointer: pointer, json: JsonObject({name: entry}), faults: _faults);
+  /// The string of each entry of the object under [key], by the name of the entry; with [names] each name, and with
+  /// [values] each string, must have that form.
+  Map<String, String>? stringMap({
+    required String key,
+    TextForm? names,
+    TextForm? values,
+  }) => each(key: key, read: (entries, name) => entries.string(name, values), names: names);
 
-  /// Per key of the object under [key], the string it holds.
-  Map<String, String>? stringMap(String key) => each(key, (entries, name) => entries.string(name));
+  /// What [read] reads of the object of each entry under [key], by the name of the entry; with [names], each name
+  /// must have that form.
+  Map<String, T>? objects<T extends Object>({
+    required String key,
+    required T? Function(DeclarationReader entry) read,
+    TextForm? names,
+  }) => each(key: key, read: (entries, name) => entries.nested(name, read), names: names);
 
-  /// Per key of the object under [key], what [read] reads of the object it holds.
-  Map<String, T>? objects<T extends Object>(String key, T? Function(DeclarationReader entry) read) =>
-      each(key, (entries, name) => entries.nested(name, read));
+  /// What [read] reads of [entry] under [name], in a reader of this object that holds only that entry; also records
+  /// a fault when [name] does not have [form].
+  T? _entryNamed<T extends Object>({
+    required String name,
+    required Object? entry,
+    required TextForm? form,
+    required T? Function(DeclarationReader entries, String name) read,
+  }) {
+    final reader = DeclarationReader._(pointer: pointer, json: JsonObject({name: entry}), faults: _faults);
+    final value = read(reader, name);
+    if (form == null || form.matches(name)) {
+      return value;
+    }
 
-  /// The `int` [value] equals: null when it has a fraction, does not fit an `int`, or is no number.
+    return fault(at(name), form.faultOf(name));
+  }
+
+  /// The string [item] at [pointer]; with [form], only a string in that form.
+  String? _text(String pointer, Object? item, TextForm? form) {
+    if (item is! String) {
+      return fault(pointer, 'is no string');
+    }
+
+    if (form == null || form.matches(item)) {
+      return item;
+    }
+
+    return fault(pointer, form.faultOf(item));
+  }
+
+  /// The value [byText] gives [text] at [pointer].
+  T? _named<T extends Object>(String pointer, String text, Map<String, T> byText) =>
+      byText[text] ?? fault(pointer, 'is none of ${byText.keys.join(', ')}: $text');
+
+  /// Each element of the list under [key], as [read] reads it at its pointer, or null unless every element reads.
+  List<T>? _items<T extends Object>(String key, T? Function(String pointer, Object? item) read) {
+    final items = json[key];
+    if (items is! List) {
+      return _wrong(key, 'is no list');
+    }
+
+    return _complete([for (final (index, item) in items.indexed) read('${at(key)}/$index', item)]);
+  }
+
+  /// Records a fault at each element of the list under [key] that an element before it equals.
+  void _unique(String key) {
+    final items = json[key];
+    if (items is! List) {
+      return;
+    }
+
+    for (final (index, item) in items.indexed) {
+      if (items.take(index).any((earlier) => jsonEquals(earlier, item))) {
+        fault('${at(key)}/$index', 'is in the list twice: $item');
+      }
+    }
+  }
+
+  /// Records a fault at each place in [value], at [pointer], that is not a JSON value.
+  void _checkJson(String pointer, Object? value) {
+    if (value is List) {
+      for (final (index, item) in value.indexed) {
+        _checkJson('$pointer/$index', item);
+      }
+
+      return;
+    }
+
+    if (value is Map) {
+      for (final MapEntry(:key, :value) in value.entries) {
+        _checkJson('$pointer/${pointerSegment('$key')}', value);
+      }
+
+      return;
+    }
+
+    if (!_isJsonScalar(value)) {
+      fault(pointer, 'is no JSON value: $value');
+    }
+  }
+
+  /// Whether [value] is null, a boolean, a string or a finite number.
+  static bool _isJsonScalar(Object? value) {
+    if (value == null) {
+      return true;
+    }
+
+    if (value is bool || value is String) {
+      return true;
+    }
+
+    return asNumber(value) != null;
+  }
+
+  /// The number of elements or entries of [value], or null when it is neither a list nor an object.
+  static int? _lengthOf(Object? value) {
+    if (value is List) {
+      return value.length;
+    }
+
+    if (value is Map) {
+      return value.length;
+    }
+
+    return null;
+  }
+
+  /// The message of the fault for a whole number out of its range.
+  static String _rangeFault(int minimum) => 'is no whole number from $minimum to $_int32Max';
+
+  /// The `int` that [value] equals, or null when it has a fraction, does not fit an `int`, or is not a number.
   static int? _whole(Object? value) {
     if (value is int) {
       return value;
@@ -230,19 +457,22 @@ final class DeclarationReader {
     return null;
   }
 
+  /// Whether [number] is greater than zero: neither negative nor zero.
+  static bool _isPositive(DecimalNumber number) => !number.text.startsWith('-') && number.toInt() != 0;
+
   /// Whether [number] is whole, and within the range of an `int`.
   static bool _isWholeInt(double number) => number == number.truncateToDouble() && _isIntRange(number);
 
   static bool _isIntRange(double number) => number >= -_intLimit && number < _intLimit;
 
-  /// The fault of [key]: that this object does not have it, or that it is not in its form.
+  /// Records the fault of [key]: that this object does not have it, or else [message], that it is not in its form.
   Null _wrong(String key, String message) => has(key) ? fault(at(key), message) : fault(pointer, 'has no $key');
 
-  /// [items], when each is read; else null.
+  /// [items] when every item was read, else null.
   static List<T>? _complete<T extends Object>(List<T?> items) =>
       items.contains(null) ? null : List.unmodifiable(items.nonNulls);
 
-  /// [entries], when each value is read; else null.
+  /// [entries] when every value was read, else null.
   static Map<String, T>? _completeMap<T extends Object>(Map<String, T?> entries) => entries.values.contains(null)
       ? null
       : Map.unmodifiable({for (final MapEntry(:key, :value) in entries.entries) key: ?value});

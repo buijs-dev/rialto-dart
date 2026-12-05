@@ -18,7 +18,8 @@ final _invalidEscape = RegExp(r'~(?![01])');
 /// Escapes one JSON Pointer segment (RFC 6901).
 String pointerSegment(String name) => name.replaceAll('~', '~0').replaceAll('/', '~1');
 
-/// The element of [root] at [pointer] (RFC 6901), or null; also null for a pointer that is not one.
+/// The element of [root] at [pointer] (RFC 6901), or null when there is none or when [pointer] is not a valid JSON
+/// Pointer.
 Object? elementAt(Object? root, String pointer) {
   if (pointer.isEmpty) {
     return root;
@@ -40,8 +41,9 @@ Object? elementAt(Object? root, String pointer) {
   return current;
 }
 
-/// The child [key] of [parent]: a key of a map, or an index of a list; null when it has none. A child that holds
-/// null has no children either, so the two need not be told apart.
+/// The child [key] of [parent], by a key of a map or an index of a list, or null when it has no such child.
+///
+/// A child that holds null has no children either, so the two cases need not be told apart.
 Object? _child(Object? parent, String key) {
   if (parent is Map) {
     return parent[key];

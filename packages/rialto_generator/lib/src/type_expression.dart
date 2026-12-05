@@ -11,7 +11,11 @@
 
 import 'contract_terms.dart';
 
-/// A parsed type expression of the contract format, such as `decimal(8,3)` or `list<string?>` (K2.1).
+/// A parsed type expression of the contract format, such as `decimal(8,3)`, `Address` or `list<string?>` (K2.12).
+///
+/// Switch over the subclasses to handle each form: [ScalarType] for a built-in scalar, [NamedType] for a type or
+/// shape of the contract, and [ListType], [SetType] and [MapType] for a collection. Whether an element or a value
+/// may be null is a flag of the collection, such as [ListType.nullableElements].
 sealed class TypeExpression {
   static const _scalars = {
     Scalar.boolean,
@@ -34,19 +38,19 @@ sealed class TypeExpression {
     Scalar.binary,
   };
 
-  /// Scalars that can be the key of a map.
+  /// The scalars that may be the key of a map.
   static const _mapKeys = {Scalar.string, Scalar.uuid, Scalar.int32, Scalar.int64, Scalar.date};
 
-  static final _decimal = RegExp('^${Scalar.decimal}\\((\\d+),(\\d+)\\)\$');
-  static final _name = RegExp(r'^[A-Z][A-Za-z0-9]*$');
+  /// `decimal(p,s)`, with each of `p` and `s` written as `0` or without leading zeros (K2.12).
+  static final _decimal = RegExp('^${Scalar.decimal}\\((0|[1-9]\\d*),(0|[1-9]\\d*)\\)\$');
   static final _collection = RegExp('^(${Collection.list}|${Collection.set}|${Collection.map})<(.+)>\$');
 
-  /// The largest precision or scale of a decimal: that of a 32-bit integer, as in the reference tooling.
-  static const _maxDigits = 0x7fffffff;
+  /// The largest precision of a decimal (K2.12).
+  static const _maxPrecision = 38;
 
   const TypeExpression();
 
-  /// The named types this expression refers to.
+  /// The names of the contract types this expression refers to, such as `[Colour, Line]` for `map<Colour, Line>`.
   List<String> names() => switch (this) {
     ScalarType() => const [],
     NamedType(:final name) => [name],
@@ -55,9 +59,15 @@ sealed class TypeExpression {
     MapType(:final key, :final value) => [...key.names(), ...value.names()],
   };
 
-  /// Parses [text], or returns null when it is not a valid type expression (K2.1). Collections do not nest: the
-  /// element, key and value of a collection are a scalar or a named type. The text is taken as written: no space
-  /// around it or inside, except the one space a map may have after its comma.
+  /// Parses [text] as a type expression, or returns null when it is not a valid one (K2.12).
+  ///
+  /// Collections do not nest: the element, key and value of a collection are a scalar or a named type. The text is
+  /// taken exactly as written, so it may have no space around it or inside it, except the one space a map may have
+  /// after its comma.
+  ///
+  /// Some expressions parse although the contract format forbids them, because ruling them out needs the rest of the
+  /// contract or a rule the `rialto` command line checks. A map key that is a named type parses, though it must be
+  /// an enum (K2.12), and `binary` parses as an element or map value, though K2.11 forbids it there.
   static TypeExpression? parse(String text) {
     final collection = _collection.firstMatch(text);
     if (collection == null) {
@@ -122,15 +132,14 @@ sealed class TypeExpression {
       return ScalarType(name: text);
     }
 
-    if (_name.hasMatch(text)) {
+    if (TextForm.typeName.matches(text)) {
       return NamedType(text);
     }
 
     return null;
   }
 
-  /// `decimal(p,s)` from a match of [_decimal]. Null when the scale is larger than the precision, or when either has
-  /// more digits than a 32-bit integer holds: the JSON Schema allows any number of digits there.
+  /// `decimal(p,s)` from a match of [_decimal]: null unless 1 ≤ p ≤ 38 and 0 ≤ s ≤ p (K2.12).
   static TypeExpression? _parseDecimal(RegExpMatch match) {
     final precision = int.tryParse(match.group(1)!);
     final scale = int.tryParse(match.group(2)!);
@@ -138,14 +147,16 @@ sealed class TypeExpression {
       return null;
     }
 
-    if (precision > _maxDigits || scale > precision) {
+    final withinPrecision = precision >= 1 && precision <= _maxPrecision;
+    if (!withinPrecision || scale > precision) {
       return null;
     }
 
     return ScalarType(name: Scalar.decimal, precision: precision, scale: scale);
   }
 
-  /// The expression as written in a contract, such as `decimal(8,3)` or `map<string, Thing?>`.
+  /// The expression in its canonical form, such as `decimal(8,3)` or `map<string, Thing?>`: like the contract writes
+  /// it, but always with one space after the comma of a map.
   @override
   String toString() => switch (this) {
     ScalarType(:final name, :final precision?, :final scale?) => '$name($precision,$scale)',
@@ -158,9 +169,15 @@ sealed class TypeExpression {
   };
 }
 
+/// A built-in scalar, such as `string`, `instant` or `decimal(8,3)`.
 final class ScalarType extends TypeExpression {
+  /// The name of the scalar, such as `string` or `decimal`, without precision and scale.
   final String name;
+
+  /// For a `decimal`, the total number of digits, from 1 to 38; null for any other scalar.
   final int? precision;
+
+  /// For a `decimal`, the number of digits after the decimal point, at most [precision]; null for any other scalar.
   final int? scale;
 
   const ScalarType({
@@ -177,7 +194,11 @@ final class ScalarType extends TypeExpression {
   int get hashCode => Object.hash(name, precision, scale);
 }
 
+/// A type or shape of the contract, by its name, such as `Address`.
+///
+/// The name is not resolved: look it up in `Contract.types` or `Contract.shapes`.
 final class NamedType extends TypeExpression {
+  /// The name of the type or shape.
   final String name;
 
   const NamedType(this.name);
@@ -189,8 +210,12 @@ final class NamedType extends TypeExpression {
   int get hashCode => name.hashCode;
 }
 
+/// An ordered collection, `list<T>`, or `list<T?>` when its elements may be null.
 final class ListType extends TypeExpression {
+  /// The type of each element: a scalar or a named type.
   final TypeExpression element;
+
+  /// Whether an element may be null, as in `list<T?>`.
   final bool nullableElements;
 
   const ListType(
@@ -206,8 +231,12 @@ final class ListType extends TypeExpression {
   int get hashCode => Object.hash(Collection.list, element, nullableElements);
 }
 
+/// A collection without duplicates, `set<T>`, or `set<T?>` when its elements may be null.
 final class SetType extends TypeExpression {
+  /// The type of each element: a scalar or a named type.
   final TypeExpression element;
+
+  /// Whether an element may be null, as in `set<T?>`.
   final bool nullableElements;
 
   const SetType(
@@ -223,9 +252,15 @@ final class SetType extends TypeExpression {
   int get hashCode => Object.hash(Collection.set, element, nullableElements);
 }
 
+/// A map, `map<K, V>`, or `map<K, V?>` when its values may be null.
 final class MapType extends TypeExpression {
+  /// The type of each key: `string`, `uuid`, `int32`, `int64`, `date`, or an enum by its name.
   final TypeExpression key;
+
+  /// The type of each value: a scalar or a named type.
   final TypeExpression value;
+
+  /// Whether a value may be null, as in `map<K, V?>`.
   final bool nullableValues;
 
   const MapType({

@@ -18,21 +18,26 @@ import 'json_values.dart';
 import 'reference.dart';
 import 'type_expression.dart';
 
-/// An operation of the contract's `operations`, read in the form the specification gives it; a
-/// [MalformedOperation] when it is not in that form.
+/// One entry of the contract's `operations`, read as an [Operation], or as a [MalformedOperation] when the entry does
+/// not have the form the specification gives it.
 ///
-/// Reading checks that each required key is there, that each key holds the JSON type the specification gives it,
-/// and that each value is one the specification names; the `rialto` command line validates the rest.
+/// It reads `rest`, `input`, `output` with `maxItems`, `parameters`, `subject`, `transition`, `errors`, `emits` and
+/// `handler`. Every other key, such as `lifecycle`, `list`, `batch`, `precondition` or `description`, is only in
+/// [json].
 ///
-/// It reads the core of an operation. The keys of a profile, such as `lifecycle`, `list` or `batch`, are in [json]
-/// until the slice of that profile reads them.
+/// Reading checks the form of every key it reads. It does not check what needs the rest of the contract or the
+/// sources, such as whether `rest` refers to an element of its source, or whether a parameter binds to a property of
+/// the input: the `rialto` command line has validated that before a generator runs.
 sealed class OperationDeclaration {
-  /// The operation as written, with the keys the model does not read.
+  /// The operation exactly as written in the contract, including the keys this model does not read.
   final JsonObject json;
 
   const OperationDeclaration({required this.json});
 
-  /// The operation [name] of a contract's `operations`, as [value] holds it.
+  /// Reads [value] as the operation called [name] in the contract's `operations`.
+  ///
+  /// The name only serves to locate faults. `Contract.operations` calls this for every entry, so a generator rarely
+  /// needs to.
   factory OperationDeclaration.read(String name, Object? value) => readDeclaration(
     pointer: '/${Key.operations}/${pointerSegment(name)}',
     value: value,
@@ -41,33 +46,41 @@ sealed class OperationDeclaration {
   );
 }
 
-/// What an operation takes and gives, the entity it addresses, and the transition it performs.
+/// An operation: what it takes and gives, the entity it addresses, and the transition it performs.
+///
+/// Every key is optional, so each reads as null, empty or false when the operation does not declare it.
 final class Operation extends OperationDeclaration {
-  /// Per source, the element of that source the operation is, such as `api#/paths/~1things/get`.
+  /// The element of each source that the operation is, by the name of the source, such as
+  /// `{api: api#/paths/~1things/get}`; empty when it declares none.
+  ///
+  /// The contract may write a single reference instead of a map; it then reads as a map with the one source that the
+  /// reference names.
   final Map<String, String> rest;
 
-  /// The type or shape of the request body.
+  /// The name of the type or shape of the request body, or null when the operation takes none.
   final String? input;
 
-  /// What the response holds.
+  /// What the response holds, or null when the operation gives nothing.
   final OperationOutput? output;
 
-  /// Per parameter, the property path it binds to.
+  /// The property path of the input that each parameter binds to, by the name of the parameter; empty when it
+  /// declares none.
   final Map<String, String> parameters;
 
-  /// The entity the operation addresses (R1.7, R1.8).
+  /// The entity the operation addresses (R1.7, R1.8), or null when it declares none.
   final Subject? subject;
 
-  /// The transition it performs (L5.6).
+  /// The lifecycle transition the operation performs (L5.6), or null when it performs none.
   final Transition? transition;
 
-  /// The codes of the errors it can respond with.
+  /// The codes of the errors the operation can respond with; empty when it declares none.
   final List<String> errors;
 
-  /// The events it can emit.
+  /// The names of the events the operation can emit; empty when it declares none.
   final List<String> emits;
 
-  /// Whether its handler is authored (`handler: authored`) rather than generated.
+  /// Whether the handler is authored (`handler: authored`) rather than generated; false when the operation does not
+  /// say.
   final bool authoredHandler;
 
   const Operation({
@@ -83,61 +96,63 @@ final class Operation extends OperationDeclaration {
     this.authoredHandler = false,
   });
 
-  /// Every key of the core is optional: a fault in one is recorded by its read, and [readDeclaration] gives the
-  /// operation as malformed.
+  /// Reads every key the model knows. Each is optional, so this never needs to give null itself: a faulty key records
+  /// its fault, and [readDeclaration] then gives the operation as malformed.
   static Operation _read(DeclarationReader operation) => Operation(
     json: operation.json,
     rest: operation.optional(Key.rest, (_) => _rest(operation)) ?? const {},
-    input: operation.optional(Key.input, operation.string),
+    input: operation.optional(Key.input, (key) => operation.string(key, TextForm.typeName)),
     output: OperationOutput._read(operation),
-    parameters: operation.optional(Key.parameters, operation.stringMap) ?? const {},
+    parameters: operation.optional(Key.parameters, (_) => _parameters(operation)) ?? const {},
     subject: operation.optional(Key.subject, (_) => Subject._read(operation)),
     transition: operation.optional(Key.transition, (_) => Transition._read(operation)),
-    errors: operation.optional(Key.errors, operation.strings) ?? const [],
-    emits: operation.optional(Key.emits, operation.strings) ?? const [],
-    authoredHandler: operation.optional(Key.handler, (_) => _authored(operation)) ?? false,
+    errors: operation.optional(Key.errors, (key) => operation.strings(key, TextForm.codeName)) ?? const [],
+    emits: operation.optional(Key.emits, (_) => _emits(operation)) ?? const [],
+    authoredHandler: operation.optional(Key.handler, (key) => operation.constant(key, Value.authored)) ?? false,
   );
 
-  /// `rest` as one reference per source; a single reference is that of the source it names.
+  /// Reads `rest` as one reference per source; a single reference becomes the reference of the source it names.
   static Map<String, String>? _rest(DeclarationReader operation) {
     final rest = operation.json[Key.rest];
     if (rest is String) {
-      return _single(operation.reference(Key.rest));
+      return _single(operation.string(Key.rest, TextForm.externalRef));
     }
 
     if (rest is Map) {
-      return operation.each(Key.rest, (entries, name) => entries.reference(name));
+      operation.atLeast(Key.rest, 1);
+      return operation.stringMap(key: Key.rest, names: TextForm.sourceName, values: TextForm.externalRef);
     }
 
     return operation.fault(operation.at(Key.rest), 'is no reference, nor one per source');
   }
 
-  /// The single [reference], as that of the source it names.
+  /// The single [reference] as a map with the source it names.
   static Map<String, String>? _single(String? reference) {
     if (reference == null) {
       return null;
     }
 
-    // DeclarationReader.reference gives only a reference that parses.
+    // A reference that has its form always parses.
     return Map.unmodifiable({parseReference(reference)!.source: reference});
   }
 
-  /// True for `handler: authored`, the one form of a handler.
-  static bool? _authored(DeclarationReader operation) {
-    final handler = operation.string(Key.handler);
-    if (handler == null) {
-      return null;
-    }
+  /// Reads the property path each parameter binds to; there must be at least one parameter.
+  static Map<String, String>? _parameters(DeclarationReader operation) {
+    operation.atLeast(Key.parameters, 1);
+    return operation.stringMap(key: Key.parameters, names: TextForm.text, values: TextForm.propertyPath);
+  }
 
-    if (handler != Value.authored) {
-      return operation.fault(operation.at(Key.handler), 'is not authored: $handler');
-    }
-
-    return true;
+  /// Reads the events the operation can emit; there must be at least one.
+  static List<String>? _emits(DeclarationReader operation) {
+    operation.atLeast(Key.emits, 1);
+    return operation.strings(Key.emits, TextForm.typeName);
   }
 }
 
-/// An operation that is not in the form the specification gives it: every fault, with where it is and why.
+/// An operation that does not have the form the specification gives it, with every fault found in it.
+///
+/// An operation is malformed as a whole as soon as one of its keys is faulty. Report its [faults] and do not
+/// generate from it.
 final class MalformedOperation extends OperationDeclaration with Malformed {
   @override
   final List<ContractFault> faults;
@@ -148,16 +163,22 @@ final class MalformedOperation extends OperationDeclaration with Malformed {
   });
 }
 
-/// What the response of an operation holds: one type or shape, or a bare, unpaged list of one (R2.7).
+/// What the response of an operation holds: one type or shape ([TypeOutput]), or a bare, unpaged list of them
+/// ([ListOutput], R2.7).
 sealed class OperationOutput {
   const OperationOutput();
 
-  /// The output of [operation]; null when it has none. `maxItems` belongs to an output `list<T>`, and is a fault
-  /// with any other output, or without one; its own form is checked whatever the output is.
+  /// Reads the output of [operation], or gives null when it has none.
+  ///
+  /// `maxItems` belongs to an output `list<T>`: it is a fault with any other output and without one. Its own form is
+  /// checked whatever the output is, so both faults are reported.
   static OperationOutput? _read(DeclarationReader operation) {
-    final output = operation.optional(Key.output, (_) => _parse(operation));
-    final maxItems = operation.optional(Key.maxItems, operation.integer);
-    if (operation.has(Key.maxItems) && !_isList(operation)) {
+    final text = operation.optional(Key.output, operation.string);
+    final type = text == null ? null : TypeExpression.parse(text);
+    final output = text == null ? null : _output(operation: operation, text: text, type: type);
+    final maxItems = operation.optional(Key.maxItems, (key) => operation.integer(key, 1));
+    // A list that is not a valid output, such as `list<string>`, is a fault of the output only, not of maxItems.
+    if (operation.has(Key.maxItems) && type is! ListType) {
       operation.fault(operation.at(Key.maxItems), 'is only for an output list<T>');
     }
 
@@ -168,23 +189,12 @@ sealed class OperationOutput {
     return output;
   }
 
-  /// Whether the output of [operation] is written as a list, also one not in its form, such as `list<string>`.
-  static bool _isList(DeclarationReader operation) {
-    final text = operation.json.string(Key.output);
-    if (text == null) {
-      return false;
-    }
-
-    return TypeExpression.parse(text) is ListType;
-  }
-
-  static OperationOutput? _parse(DeclarationReader operation) {
-    final text = operation.string(Key.output);
-    if (text == null) {
-      return null;
-    }
-
-    final type = TypeExpression.parse(text);
+  /// The output [text] of [operation], already parsed as [type].
+  static OperationOutput? _output({
+    required DeclarationReader operation,
+    required String text,
+    required TypeExpression? type,
+  }) {
     if (type is NamedType) {
       return TypeOutput(type.name);
     }
@@ -197,8 +207,9 @@ sealed class OperationOutput {
   }
 }
 
-/// A response that holds one type or shape.
+/// A response that holds one value of a type or shape.
 final class TypeOutput extends OperationOutput {
+  /// The name of the type or shape.
   final String type;
 
   const TypeOutput(this.type);
@@ -213,11 +224,16 @@ final class TypeOutput extends OperationOutput {
   String toString() => type;
 }
 
-/// A response that is a bare, unpaged array of one type or shape (R2.7).
+/// A response that is a bare, unpaged array of values of one type or shape, `output: list<T>` (R2.7).
+///
+/// The element is never nullable: `list<T?>` is not a valid output.
 final class ListOutput extends OperationOutput {
+  /// The name of the type or shape of each element.
   final String element;
 
-  /// The most elements the response holds; null when it declares none.
+  /// The most elements the response holds, or null when the operation declares none.
+  ///
+  /// The `rialto` command line requires it for an output `list<T>`, so in a validated contract it is always set.
   final int? maxItems;
 
   const ListOutput(
@@ -235,12 +251,14 @@ final class ListOutput extends OperationOutput {
   String toString() => '${Collection.list}<$element>';
 }
 
-/// The entity an operation addresses: written as its name (R1.7), or as `{type, by: actor}` for the entity of the
-/// verified principal (R1.8).
+/// The entity an operation addresses: written as the name of its type (R1.7), or as `{type, by: actor}` for the
+/// entity of the verified principal (R1.8).
 final class Subject {
+  /// The name of the entity type.
   final String type;
 
-  /// Whether the identity of the subject comes from the verified principal.
+  /// Whether the identity of the subject comes from the verified principal (`by: actor`) rather than from the
+  /// request.
   final bool byActor;
 
   const Subject(
@@ -251,23 +269,22 @@ final class Subject {
   static Subject? _read(DeclarationReader operation) {
     final subject = operation.json[Key.subject];
     if (subject is String) {
-      return Subject(subject);
+      return switch (operation.string(Key.subject, TextForm.typeName)) {
+        final type? => Subject(type),
+        null => null,
+      };
     }
 
     if (subject is Map) {
       return operation.nested(Key.subject, _byActor);
     }
 
-    return operation.fault(operation.at(Key.subject), 'is no type, nor {type, by}');
+    return operation.fault(operation.at(Key.subject), 'is no type, nor {${Key.type}, ${Key.by}}');
   }
 
   static Subject? _byActor(DeclarationReader subject) {
-    final type = subject.string(Key.type);
-    final by = subject.string(Key.by);
-    if (by != null && by != Value.actor) {
-      return subject.fault(subject.at(Key.by), 'is not actor: $by');
-    }
-
+    final type = subject.string(Key.type, TextForm.typeName);
+    subject.constant(Key.by, Value.actor);
     if (subject.hasFaults) {
       return null;
     }
@@ -285,7 +302,8 @@ final class Subject {
   String toString() => byActor ? '$type by actor' : type;
 }
 
-/// The transition an operation performs (L5.6): one rule, or the rule a value of the request body selects.
+/// The lifecycle transition an operation performs (L5.6): one rule ([RuleTransition]), or the rule that a value in the
+/// request body selects ([SelectTransition]).
 sealed class Transition {
   const Transition();
 
@@ -299,13 +317,16 @@ sealed class Transition {
       return operation.nested(Key.transition, SelectTransition._read);
     }
 
-    return operation.fault(operation.at(Key.transition), 'is no <Type>.<rule>, nor {select, rules}');
+    return operation.fault(operation.at(Key.transition), 'is no <Type>.<rule>, nor {${Key.select}, ${Key.rules}}');
   }
 }
 
 /// One rule of the lifecycle of a type, written as `<Type>.<rule>`, such as `Thing.close`.
 final class RuleTransition extends Transition {
+  /// The name of the type whose lifecycle declares the rule, such as `Thing`.
   final String type;
+
+  /// The name of the rule, such as `close`.
   final String rule;
 
   const RuleTransition(
@@ -313,18 +334,16 @@ final class RuleTransition extends Transition {
     this.rule,
   );
 
-  /// The rule under [key] of [owner].
+  /// Reads the rule under [key] of [owner].
   static RuleTransition? _read(DeclarationReader owner, String key) {
-    final text = owner.string(key);
+    final text = owner.string(key, TextForm.rule);
     if (text == null) {
       return null;
     }
 
-    if (text.split('.') case [final type, final rule] when type.isNotEmpty && rule.isNotEmpty) {
-      return RuleTransition(type, rule);
-    }
-
-    return owner.fault(owner.at(key), 'is no <Type>.<rule>: $text');
+    // A rule that has its form holds exactly one dot.
+    final dot = text.indexOf('.');
+    return RuleTransition(text.substring(0, dot), text.substring(dot + 1));
   }
 
   @override
@@ -337,12 +356,12 @@ final class RuleTransition extends Transition {
   String toString() => '$type.$rule';
 }
 
-/// The rule that the value at [select] in the request body names.
+/// A transition chosen by the request: the value at [select] in the request body names the rule to perform.
 final class SelectTransition extends Transition {
-  /// The JSON Pointer of the value in the request body.
+  /// The JSON Pointer of the value in the request body, such as `/action`.
   final String select;
 
-  /// Per value at [select], the rule it performs.
+  /// The rule each value at [select] performs, by that value; at least one.
   final Map<String, RuleTransition> rules;
 
   const SelectTransition(
@@ -351,8 +370,9 @@ final class SelectTransition extends Transition {
   );
 
   static SelectTransition? _read(DeclarationReader transition) {
-    final select = transition.string(Key.select);
-    final rules = transition.each(Key.rules, RuleTransition._read);
+    final select = transition.string(Key.select, TextForm.pointer);
+    final rules = transition.each(key: Key.rules, read: RuleTransition._read, names: TextForm.text);
+    transition.atLeast(Key.rules, 1);
     if (transition.hasFaults) {
       return null;
     }

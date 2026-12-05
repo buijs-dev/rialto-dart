@@ -11,18 +11,19 @@
 
 import 'json_values.dart';
 
-/// A JSON object of a contract or a source document, such as the keys of a declaration the model does not read.
+/// A JSON object of a contract or a source document, such as a section or a declaration as written.
 ///
-/// It is a map, so every key reads as in one; [string], [object] and [list] read a key in the form they give, and never
-/// throw. The objects of a document that `readDocument` read are unmodifiable; an object made in Dart stays as it was
-/// made.
+/// It is a `Map<String, Object?>`, so every map operation works on it. [string], [object] and [list] add reads that
+/// never throw: they give the value under a key in the form they name, or null or empty when it is in another form.
+///
+/// The objects of a document that `readDocument` read are unmodifiable; an object made in Dart stays as it was made.
 extension type const JsonObject(Map<String, Object?> _json) implements Map<String, Object?> {
-  /// The string under [key]; null when it holds none.
+  /// The string under [key], or null when there is no string under it.
   String? string(String key) => asString(_json[key]);
 
-  /// The object under [key]; empty when it holds none.
+  /// The object under [key], or an empty object when there is no object under it.
   JsonObject object(String key) => JsonObject(asMap(_json[key]));
 
-  /// The list under [key]; empty when it holds none.
+  /// The list under [key], or an empty list when there is no list under it.
   List<Object?> list(String key) => asList(_json[key]);
 }

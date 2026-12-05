@@ -10,6 +10,7 @@
 // specific language governing permissions and limitations under the License.
 
 import 'package:rialto_generator/rialto_generator.dart';
+import 'package:rialto_generator/src/contract_terms.dart';
 import 'package:rialto_generator/src/declaration_reader.dart';
 import 'package:test/test.dart';
 
@@ -42,7 +43,7 @@ void main() {
       };
 
       // When
-      final (read, faults) = readOf(value, (reader) => reader.stringMap('m'));
+      final (read, faults) = readOf(value, (reader) => reader.stringMap(key: 'm'));
 
       // Then
       expect(read, isNull);
@@ -56,7 +57,7 @@ void main() {
       // When
       final (read, faults) = readOf({
         'm': {'a': 'x', 'b': 'y'},
-      }, (reader) => reader.stringMap('m'));
+      }, (reader) => reader.stringMap(key: 'm'));
 
       // Then
       expect(read, {'a': 'x', 'b': 'y'});
@@ -67,7 +68,7 @@ void main() {
   group('given a reference', () {
     test('when it is <source>#<location>, then it is read as written', () {
       // When
-      final (read, faults) = readOf({'r': 'api#/paths'}, (reader) => reader.reference('r'));
+      final (read, faults) = readOf({'r': 'api#/paths'}, (reader) => reader.string('r', TextForm.externalRef));
 
       // Then
       expect(read, 'api#/paths');
@@ -77,7 +78,7 @@ void main() {
     test('when it names no source, then it is a fault at its key', () {
       for (final text in ['/paths', '#/paths']) {
         // When
-        final (read, faults) = readOf({'r': text}, (reader) => reader.reference('r'));
+        final (read, faults) = readOf({'r': text}, (reader) => reader.string('r', TextForm.externalRef));
 
         // Then
         expect(read, isNull, reason: text);
@@ -95,6 +96,26 @@ void main() {
         // Then
         expect(read, 50, reason: '$value');
         expect(faults, isEmpty, reason: '$value');
+      }
+    });
+
+    test('when it is at the edges of its range, then it is read; when it is beyond them, then it is a fault', () {
+      for (final (value, minimum) in [(0, 0), (2147483647, 0), (1, 1)]) {
+        // When
+        final (read, faults) = readOf({'n': value}, (reader) => reader.integer('n', minimum));
+
+        // Then
+        expect(read, value, reason: '$value');
+        expect(faults, isEmpty, reason: '$value');
+      }
+
+      for (final (value, minimum) in [(-1, 0), (2147483648, 0), (0, 1)]) {
+        // When
+        final (read, faults) = readOf({'n': value}, (reader) => reader.integer('n', minimum));
+
+        // Then
+        expect(read, isNull, reason: '$value');
+        expect(faults, [ContractFault('/d/n', 'is no whole number from $minimum to 2147483647')], reason: '$value');
       }
     });
   });

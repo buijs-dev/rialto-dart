@@ -12,10 +12,13 @@
 import 'located_document.dart';
 import 'reference.dart';
 
-/// An external document the contract refers to, as the tooling gave it to the generator.
+/// An external document that the contract refers to through its `sources`, once it is loaded.
 sealed class LoadedSource {
-  /// The name of the source in the contract's `sources`.
+  /// The name of the source in the contract's `sources`, as references use it, such as `api` in
+  /// `api#/components/schemas/Shipment`.
   final String name;
+
+  /// The path of the file the source was read from.
   final String file;
 
   const LoadedSource({
@@ -24,8 +27,11 @@ sealed class LoadedSource {
   });
 }
 
-/// An OpenAPI or AsyncAPI document, addressed by JSON Pointer; its file is that of the document.
+/// An OpenAPI, AsyncAPI or JSON Schema source, whose elements a reference addresses by JSON Pointer.
+///
+/// Read the document with `readDocument`; its file becomes the [file] of the source.
 final class DocumentSource extends LoadedSource {
+  /// The document of the source.
   final LocatedDocument document;
 
   DocumentSource({
@@ -34,13 +40,16 @@ final class DocumentSource extends LoadedSource {
   }) : super(file: document.file);
 }
 
-/// The sources of one contract, by name.
+/// The loaded sources of one contract, through which a reference such as `api#/components/schemas/Shipment` is
+/// resolved.
 final class Sources {
+  /// Each loaded source, by its name in the contract's `sources`.
   final Map<String, LoadedSource> loaded;
 
   const Sources(this.loaded);
 
-  /// The element the reference `<source>#<pointer>` points at, or null.
+  /// The element that the reference `<source>#<pointer>` points at, or null when the reference does not resolve, for
+  /// instance because its source is not loaded.
   Object? element(String reference) {
     final parsed = parseReference(reference);
     if (parsed == null) {

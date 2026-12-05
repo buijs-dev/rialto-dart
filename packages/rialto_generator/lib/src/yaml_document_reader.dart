@@ -20,20 +20,23 @@ import 'json_pointer.dart';
 import 'located_document.dart';
 import 'location.dart';
 
-/// Reads the document [file]: from [text] when given, and then the file is not read and need not exist, else from the
-/// file. [file] names the document in every [Location] it gives. JSON is read as YAML, of which it is a subset.
+/// Reads the YAML or JSON document [file] into a [ReadDocument], or gives an [UnreadableDocument] that says where and
+/// why it could not be read; it never throws.
 ///
-/// The text holds one document, which is a mapping, as every contract, fragment and source is; an empty text is an
-/// empty mapping. A file that cannot be read, a text that is no YAML, a second document, a key used twice, and a list
-/// or a single value at the top give [UnreadableDocument], with the line and column of the fault when the text has
-/// one.
+/// When [text] is given, that text is read and the file is not touched, so it need not exist; [file] then only names
+/// the document in every [Location]. JSON is read as YAML, of which it is a subset.
 ///
-/// What `package:yaml` limits:
-/// - an alias (`*name`) is located where its anchor (`&name`) is, as `package:yaml` keeps no position of its own for
-///   it;
-/// - some tagged numbers, such as `!!float 1` and `!!int 9223372036854775808`, give [UnreadableDocument] although they
-///   are YAML; written without the tag they read exactly;
-/// - two keys that `package:yaml` reads as the same number, such as `0xFFFFFFFFFFFFFFFF` and `-1`, give
+/// The text must hold one document, and that document must be a mapping, as every contract, fragment and OpenAPI,
+/// AsyncAPI or JSON Schema source is; an empty text reads as an empty mapping. A file that cannot be read, a text that
+/// is not YAML, a second document, a key used twice, and a list or a single value at the top all give an
+/// [UnreadableDocument], with the line and column of the fault when it is in the text.
+///
+/// Some limits come from `package:yaml`:
+/// - an alias (`*name`) is located where its anchor (`&name`) is, because `package:yaml` keeps no position of its own
+///   for it;
+/// - some tagged numbers, such as `!!float 1` and `!!int 9223372036854775808`, give an [UnreadableDocument] although
+///   they are valid YAML; written without the tag, they read exactly;
+/// - two keys that `package:yaml` reads as the same number, such as `0xFFFFFFFFFFFFFFFF` and `-1`, give an
 ///   [UnreadableDocument] as a key used twice.
 ///
 /// This is the adapter of the library: the one place that touches the file system and `package:yaml`.
@@ -75,7 +78,8 @@ DocumentResult readDocument(String file, {String? text}) {
   return _notMapping(file: file, node: node, found: 'a single value');
 }
 
-/// The document of the mapping [node]; unreadable when it holds a key twice, as written, such as `200` and `"200"`.
+/// The document of the mapping [node], or an unreadable one when a mapping holds the same key twice by its text, such
+/// as `200` and `"200"`.
 DocumentResult _mappingDocument(String file, YamlMap node) {
   try {
     return ReadDocument(_Reader(file).document(node));
@@ -95,7 +99,8 @@ UnreadableDocument _fileFault(String file, FileSystemException e) {
 UnreadableDocument _yamlFault(String file, YamlException e) {
   final start = e.span?.start;
   final location = start == null
-      ? Location(file: file)
+      // package:yaml gives every YamlException a span; the type allows none.
+      ? Location(file: file) // coverage:ignore-line
       : Location(file: file, line: start.line + 1, column: start.column + 1);
   return UnreadableDocument(location, e.message);
 }
@@ -106,8 +111,8 @@ UnreadableDocument _notMapping({required String file, required YamlNode node, re
   return UnreadableDocument(location, 'The document is not a mapping but $found');
 }
 
-/// Turns the nodes of one file into plain, unmodifiable Dart values, and keeps the position of every element by JSON
-/// Pointer.
+/// Turns the nodes of one file into plain, unmodifiable Dart values, and records the position of every element by its
+/// JSON Pointer.
 final class _Reader {
   /// The tag and the anchor before a YAML scalar, and a comment after either, up to the end of its line, which may end
   /// in `\r` alone; also at the end, as of an empty key such as `!!null : 1`.
@@ -120,7 +125,7 @@ final class _Reader {
   /// as `&a#b` is part of its name.
   static final _comment = RegExp(r'(?:^|\s)#[^\r\n]*');
 
-  /// A number in digits, so not `.inf` or `.nan`.
+  /// A number written in digits, so not `.inf` or `.nan`.
   static final _finite = RegExp(r'^[-+]?(\.\d+|\d+(\.\d*)?)([eE][-+]?\d+)?$');
 
   /// An integer in hexadecimal or octal, as YAML writes one: `0x1F` or `0o17`.
@@ -165,8 +170,8 @@ final class _Reader {
     return Map.unmodifiable(result);
   }
 
-  /// The text of the key [node]: a string as it is, any other scalar as written, without its tag, anchor and quotes,
-  /// so that `1e3` stays `1e3`, `0x1F` stays `0x1F` and `!!float "12.50"` is `12.50`.
+  /// The text of the key [node]: a string as it is, and any other scalar as written, without its tag, anchor and
+  /// quotes, so that `1e3` stays `1e3`, `0x1F` stays `0x1F` and `!!float "12.50"` becomes `12.50`.
   static String _name(YamlNode node) {
     final value = node.value;
     if (value is String) {
@@ -182,7 +187,7 @@ final class _Reader {
 
   Position _position(YamlNode node) => (file, node.span.start.line + 1, node.span.start.column + 1);
 
-  /// A number of [node] as written, where `package:yaml` does not read it exactly; null for anything else.
+  /// The exact number of [node] where `package:yaml` does not read it exactly, or null for anything else.
   static Object? _number(YamlScalar node) {
     final value = node.value;
     if (value is double) {
@@ -224,18 +229,24 @@ final class _Reader {
     try {
       final unquoted = loadYaml(written);
       return unquoted is String ? unquoted.trim() : null;
+      // A quoted or block scalar that was read in its document reads on its own too.
+      // coverage:ignore-start
     } on YamlException {
       return null;
     }
+    // coverage:ignore-end
   }
 
-  /// A number that `package:yaml` read as a double, as [text] writes it: an `int` or, when it does not fit one, a
-  /// `BigInt` for an integer (`!!float 12`), a [DecimalNumber] for the others (K2.1). Null for `.inf` and `.nan`, which
-  /// are no JSON.
+  /// The exact value of a number that `package:yaml` read as a double, from its [text]: an `int`, or a `BigInt` when
+  /// it does not fit one, for an integer such as `!!float 12`, and a [DecimalNumber] for any other (K2.1). Null for
+  /// `.inf` and `.nan`, which are not JSON.
   static Object? _decimal(String? text) {
+    // Null only when _unquoted cannot read a scalar on its own, which does not occur.
+    // coverage:ignore-start
     if (text == null) {
       return null;
     }
+    // coverage:ignore-end
 
     if (!_finite.hasMatch(text)) {
       return null;
@@ -244,12 +255,16 @@ final class _Reader {
     return int.tryParse(text) ?? BigInt.tryParse(text) ?? DecimalNumber(text);
   }
 
-  /// The hexadecimal or octal integer [text], exactly: package:yaml wraps one beyond 63 bits round to a negative
-  /// `int`, such as `0xFFFFFFFFFFFFFFFF` to -1. An `int` when it fits one, else a `BigInt`; null for anything else.
+  /// The exact value of the hexadecimal or octal integer [text]: an `int` when it fits one, else a `BigInt`, and null
+  /// for any other text. This is needed because `package:yaml` wraps such an integer beyond 63 bits round to a
+  /// negative `int`, such as `0xFFFFFFFFFFFFFFFF` to -1.
   static Object? _radixInteger(String? text) {
+    // Null only when _unquoted cannot read a scalar on its own, which does not occur.
+    // coverage:ignore-start
     if (text == null) {
       return null;
     }
+    // coverage:ignore-end
 
     final match = _radix.firstMatch(text);
     if (match == null) {
@@ -262,7 +277,7 @@ final class _Reader {
   }
 }
 
-/// A key that a mapping holds twice, by its text; [readDocument] makes it an [UnreadableDocument].
+/// A key that a mapping holds twice by its text; [readDocument] turns it into an [UnreadableDocument].
 final class _KeyUsedTwice implements Exception {
   final YamlNode key;
   final String name;

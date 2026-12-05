@@ -31,18 +31,16 @@ void main() {
     int? maxItemsOf(Object? maxItems) =>
         ((operation({'output': 'list<Thing>', 'maxItems': maxItems}) as Operation).output as ListOutput).maxItems;
 
-    test('when it is a whole number at the edges of an int, then it is read as that int', () {
+    test('when it is a whole number at the edges of its range, from 1 to that of an int32, then it is read', () {
       // Given
       final cases = <Object, int>{
-        0: 0,
-        -1: -1,
-        9223372036854775807: 9223372036854775807,
-        -0.0: 0,
-        1e18: 1000000000000000000,
-        // -2^63 is the smallest int, and a double holds it exactly.
-        -9223372036854775808.0: -9223372036854775808,
-        const DecimalNumber('-9223372036854775808.0'): -9223372036854775808,
-        const DecimalNumber('9.223372036854775807e18'): 9223372036854775807,
+        1: 1,
+        1.0: 1,
+        2147483647: 2147483647,
+        2147483647.0: 2147483647,
+        BigInt.from(2147483647): 2147483647,
+        const DecimalNumber('1.0'): 1,
+        const DecimalNumber('2.147483647e9'): 2147483647,
       };
 
       for (final MapEntry(key: written, value: integer) in cases.entries) {
@@ -54,9 +52,14 @@ void main() {
       }
     });
 
-    test('when it is just beyond an int, then the operation is malformed at maxItems', () {
-      // Given: 2^63 as a double, and as a decimal one beyond the largest int.
+    test('when it is just beyond its range, or beyond an int, then the operation is malformed at maxItems', () {
+      // Given: just below and above the range, and 2^63 as a double, a decimal and a BigInt, beyond an int.
       final cases = <Object>[
+        0,
+        -0.0,
+        -1,
+        2147483648,
+        const DecimalNumber('2147483648.0'),
         9223372036854775807.0,
         const DecimalNumber('9223372036854775808.0'),
         const DecimalNumber('-9223372036854775809.0'),
@@ -69,7 +72,7 @@ void main() {
         final faults = faultsOf({'output': 'list<Thing>', 'maxItems': maxItems});
 
         // Then
-        expect(faults, [const ContractFault('/operations/op/maxItems', 'is no whole number that fits an int')]);
+        expect(faults, [const ContractFault('/operations/op/maxItems', 'is no whole number from 1 to 2147483647')]);
       }
     });
 
@@ -104,11 +107,33 @@ void main() {
       final faults = faultsOf({'output': 'list<Thing>', 'maxItems': null});
 
       // Then
-      expect(faults, [const ContractFault('/operations/op/maxItems', 'is no whole number that fits an int')]);
+      expect(faults, [const ContractFault('/operations/op/maxItems', 'is no whole number from 1 to 2147483647')]);
     });
   });
 
   group('given the output of an operation', () {
+    test('when it is a type, then it is one output; when it is a list of one, then a bare list with its maxItems', () {
+      // When
+      final single = operation({'output': 'Thing'}) as Operation;
+      final list = operation({'output': 'list<Thing>', 'maxItems': 5}) as Operation;
+
+      // Then
+      expect(single.output, const TypeOutput('Thing'));
+      expect(list.output, const ListOutput('Thing', maxItems: 5));
+    });
+
+    test('when maxItems is given without a list output, then it is a fault, also of an output not in its form', () {
+      // When
+      final type = faultsOf({'output': 'Thing', 'maxItems': 5});
+      final scalars = faultsOf({'output': 'list<string>', 'maxItems': 5});
+
+      // Then
+      expect(type, [const ContractFault('/operations/op/maxItems', 'is only for an output list<T>')]);
+      expect(scalars, [
+        const ContractFault('/operations/op/output', 'is no type, shape or list<T>: list<string>'),
+      ]);
+    });
+
     test('when it is a scalar, a nullable type, a set or a map, then it is no output an operation can have', () {
       for (final output in ['string', 'Thing?', 'set<Thing>', 'map<string, Thing>', 'list<Thing>?', 'List<Thing>']) {
         // When
@@ -183,6 +208,16 @@ void main() {
         const ContractFault('/operations/op/subject', 'has no type'),
         const ContractFault('/operations/op/subject', 'has no by'),
       ]);
+    });
+
+    test('when by is another string than actor, then the fault is at by', () {
+      // When
+      final faults = faultsOf({
+        'subject': {'type': 'User', 'by': 'user'},
+      });
+
+      // Then
+      expect(faults, [const ContractFault('/operations/op/subject/by', 'is not actor: user')]);
     });
 
     test('when by is not a string, then the fault is at by', () {
@@ -279,14 +314,14 @@ void main() {
       expect(faults, [const ContractFault('/operations/op/transition/rules/close', 'is no string')]);
     });
 
-    test('when a select transition has empty rules, then it is read with none', () {
+    test('when a select transition has empty rules, then the operation is malformed at its rules', () {
       // When
-      final read = operation({
+      final faults = faultsOf({
         'transition': {'select': '/state', 'rules': <String, Object?>{}},
       });
 
       // Then
-      expect((read as Operation).transition, const SelectTransition('/state', {}));
+      expect(faults, [const ContractFault('/operations/op/transition/rules', 'has fewer than 1')]);
     });
 
     test('when select transitions differ only in the order of their rules, then they are equal', () {
@@ -340,12 +375,12 @@ void main() {
       expect(faults, [const ContractFault('/operations/op/rest', 'is no reference <source>#<location>: #/paths')]);
     });
 
-    test('when it is an empty object, then the operation has no rest', () {
+    test('when it is an empty object, then the operation is malformed at its rest', () {
       // When
-      final read = operation({'rest': <String, Object?>{}});
+      final faults = faultsOf({'rest': <String, Object?>{}});
 
       // Then
-      expect((read as Operation).rest, isEmpty);
+      expect(faults, [const ContractFault('/operations/op/rest', 'has fewer than 1')]);
     });
 
     test('when a location holds a second #, then the source is what comes before the first', () {
@@ -358,6 +393,14 @@ void main() {
   });
 
   group('given the handler of an operation', () {
+    test('when it is authored, then the operation has an authored handler', () {
+      // When
+      final read = operation({'handler': 'authored'});
+
+      // Then
+      expect((read as Operation).authoredHandler, isTrue);
+    });
+
     test('when it is authored in another case or is no string, then it is a fault', () {
       // When
       final upper = faultsOf({'handler': 'Authored'});
@@ -372,6 +415,16 @@ void main() {
   group('given a tiebreaker', () {
     const pointer = '/list/tiebreaker';
 
+    test('when it is an object without direction, then it is a fault; only the field alone is ascending', () {
+      // When
+      final object = TiebreakerDeclaration.read(pointer, {'field': 'id'});
+      final field = TiebreakerDeclaration.read(pointer, 'id');
+
+      // Then
+      expect((object as MalformedTiebreaker).faults, [const ContractFault(pointer, 'has no direction')]);
+      expect(field, const Tiebreaker(field: 'id', direction: SortDirection.asc));
+    });
+
     test('when its direction is written in another case or is no string, then it is a fault at direction', () {
       // When
       final upper = TiebreakerDeclaration.read(pointer, {'field': 'id', 'direction': 'ASC'});
@@ -384,12 +437,16 @@ void main() {
       expect((number as MalformedTiebreaker).faults, [const ContractFault('$pointer/direction', 'is no string')]);
     });
 
-    test('when it is an empty string, then it is read as that field, as validation is not the reader\'s', () {
+    test('when it is no member name, written alone or as an object, then it is malformed at its field', () {
       // When
-      final read = TiebreakerDeclaration.read(pointer, '');
+      final alone = TiebreakerDeclaration.read(pointer, '');
+      final inObject = TiebreakerDeclaration.read(pointer, {'field': 'Id', 'direction': 'asc'});
 
       // Then
-      expect(read, const Tiebreaker(field: ''));
+      expect((alone as MalformedTiebreaker).faults, [const ContractFault(pointer, 'is no member name: ')]);
+      expect((inObject as MalformedTiebreaker).faults, [
+        const ContractFault('$pointer/field', 'is no member name: Id'),
+      ]);
     });
 
     test('when two tiebreakers are compared, then they equal by field and direction, and print both', () {
@@ -435,7 +492,7 @@ void main() {
       expect(LocatedDocument.segment('a/b~c'), 'a~1b~0c');
     });
 
-    test('when a property name holds a /, then the fault below it escapes it as well', () {
+    test('when a property name holds a /, then the faults at and below it escape it as well', () {
       // When
       final type = TypeDeclaration.read('Thing', {
         'kind': 'value',
@@ -447,6 +504,7 @@ void main() {
       // Then
       expect((type as MalformedType).faults, [
         const ContractFault('/types/Thing/properties/a~1b/type', 'is no type expression: nope'),
+        const ContractFault('/types/Thing/properties/a~1b', 'is no member name: a/b'),
       ]);
     });
   });
@@ -456,7 +514,7 @@ void main() {
       for (final (written, scalar) in [
         ('string', const ScalarType(name: 'string')),
         ('json', const ScalarType(name: 'json')),
-        ('decimal(0,0)', const ScalarType(name: 'decimal', precision: 0, scale: 0)),
+        ('decimal(1,0)', const ScalarType(name: 'decimal', precision: 1, scale: 0)),
         ('decimal(38,38)', const ScalarType(name: 'decimal', precision: 38, scale: 38)),
       ]) {
         // When
@@ -499,12 +557,12 @@ void main() {
       ]);
     });
 
-    test('when an enum has no members at all, then it is read with none', () {
+    test('when an enum has no members at all, then it is malformed at its members', () {
       // When
       final type = TypeDeclaration.read('Size', {'kind': 'enum', 'members': <Object?>[]});
 
       // Then
-      expect((type as EnumType).members, isEmpty);
+      expect((type as MalformedType).faults, [const ContractFault('/types/Size/members', 'has fewer than 1')]);
     });
 
     test('when a union has a variant that is no string, then the fault is at that variant', () {
@@ -567,7 +625,7 @@ void main() {
 
       // Then
       expect(resolved, isNull);
-      expect(types.carriedProperties('Self'), isEmpty);
+      expect(types.propertiesOf('Self'), isNull);
     });
   });
 

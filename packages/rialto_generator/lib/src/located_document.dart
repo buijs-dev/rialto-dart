@@ -15,28 +15,34 @@ import 'json_object.dart';
 import 'json_pointer.dart';
 import 'location.dart';
 
-/// Where an element was read: its file, which differs per fragment of a contract over several files (K5.5), line and
-/// column.
+/// Where an element was read: its file, line and column. The file may differ per element in a document put together
+/// from the fragments of a contract over several files (K5.5).
 typedef Position = (String file, int line, int column);
 
-/// A YAML or JSON document as plain Dart values, with the line and column of every element; `readDocument` reads one.
+/// A YAML or JSON document as plain, unmodifiable Dart values, with the line and column of every element;
+/// `readDocument` reads one.
 ///
-/// A number is an `int`, a `BigInt` when it does not fit one, or a `DecimalNumber` when it has a fraction or an
-/// exponent, so that no value passes through binary floating point (K2.1); only `.inf` and `.nan`, which are no JSON,
-/// stay a `double`. A key that is not a string, such as `200` under `responses` of an OpenAPI document, is read as
-/// its text. Its maps and lists are unmodifiable.
+/// Numbers stay exact, so that no value passes through binary floating point (K2.1). An integer is an `int`, or a
+/// `BigInt` when it does not fit one, and a number with a fraction or an exponent is a `DecimalNumber`. Only `.inf`
+/// and `.nan`, which are not JSON, stay a `double`.
+///
+/// Every key is a string. A key that YAML reads as something else, such as `200` under `responses` in an OpenAPI
+/// document, becomes its text as written.
 final class LocatedDocument {
+  /// The path of the file, as it was given to `readDocument`.
   final String file;
 
-  /// The document, a mapping of maps, lists, strings, numbers, booleans and null.
+  /// The whole document: a mapping of maps, lists, strings, numbers, booleans and null.
   final JsonObject root;
 
   /// The position of every element, by JSON Pointer; read through [locate].
   final Map<String, Position> _positions;
 
-  /// A document whose positions may span files, as those of a bundled contract do; [file] is the root.
+  /// A document with the given [positions], which may span several files; [file] is the file of the root.
   ///
-  /// Internal: the tooling, not a generator, puts a document together from its fragments.
+  /// Internal: `readDocument` makes a document, and later the tooling will hand over a bundled contract with the
+  /// positions of its fragments. A generator does not make one itself. A document that `readDocument` read has
+  /// positions in its own file only, so a bundled contract read from disk locates every element in the bundled file.
   @internal
   LocatedDocument.bundled({
     required this.file,
@@ -44,11 +50,16 @@ final class LocatedDocument {
     required Map<String, (String file, int line, int column)> positions,
   }) : _positions = positions;
 
-  /// Escapes one JSON Pointer segment (RFC 6901), such as a name in `/operations/<name>`.
+  /// Escapes [name] for use as one segment of a JSON Pointer (RFC 6901), such as the name in `/operations/<name>`.
+  ///
+  /// A name may hold `/` or `~`, as an OpenAPI path does, so build a pointer from names with this.
   static String segment(String name) => pointerSegment(name);
 
-  /// The location of [pointer], or of its nearest ancestor with a known position. The position of a key of a mapping
-  /// is where the key is written.
+  /// The location of the element at [pointer], for a diagnostic.
+  ///
+  /// The position of an entry of a mapping is where its key is written. For a pointer to an element that does not
+  /// exist, such as a key that is missing, it gives the position of the nearest ancestor that does, and still
+  /// reports [pointer] itself. An alias is located where its anchor is (see `readDocument`).
   Location locate(String pointer) {
     var current = pointer;
     while (true) {
@@ -66,6 +77,6 @@ final class LocatedDocument {
     }
   }
 
-  /// The element at [pointer], or null when there is none.
+  /// The element at [pointer], or null when there is none or [pointer] is not a valid JSON Pointer.
   Object? at(String pointer) => elementAt(root, pointer);
 }
