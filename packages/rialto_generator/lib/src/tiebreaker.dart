@@ -12,6 +12,7 @@
 import 'contract_fault.dart';
 import 'contract_terms.dart';
 import 'declaration_reader.dart';
+import 'json_pointer.dart';
 
 /// The tiebreaker of a sort (Q1.3), read as a [Tiebreaker], or as a [MalformedTiebreaker] when it is in neither of
 /// its two forms: a field name alone, or `{field, direction}`.
@@ -31,7 +32,7 @@ sealed class TiebreakerDeclaration {
     }
 
     return readDeclaration(
-      pointer: pointer,
+      pointer: JsonPointer(pointer),
       value: value,
       read: Tiebreaker._read,
       malformed: (faults) => MalformedTiebreaker(faults: faults),
@@ -65,8 +66,8 @@ final class Tiebreaker extends TiebreakerDeclaration {
   });
 
   static Tiebreaker? _read(DeclarationReader tiebreaker) {
-    final field = tiebreaker.string(Key.field, TextForm.memberName);
-    final direction = tiebreaker.choice(Key.direction, SortDirection._byText);
+    final field = tiebreaker.string(ContractKey.field, TextForm.memberName);
+    final direction = tiebreaker.choice(ContractKey.direction, SortDirection._byText);
     if (tiebreaker.hasFaults) {
       return null;
     }
@@ -93,7 +94,7 @@ enum SortDirection {
   desc;
 
   /// Each direction by its text in the contract.
-  static const _byText = {Value.asc: asc, Value.desc: desc};
+  static const _byText = {ContractValue.asc: asc, ContractValue.desc: desc};
 }
 
 /// A tiebreaker that is in neither of its forms, with every fault found in it.

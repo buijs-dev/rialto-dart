@@ -10,6 +10,7 @@
 // specific language governing permissions and limitations under the License.
 
 import 'contract.dart';
+import 'contract_names.dart';
 import 'shapes.dart';
 import 'type_expression.dart';
 import 'types.dart';
@@ -43,16 +44,21 @@ final class ContractTypes {
   /// It is null for an enum, a value that wraps a scalar, a union of values, a malformed type or shape, an unknown
   /// name, and a projection or shape whose sources go round in a circle. When a type and a shape have the same name,
   /// the type wins.
-  Map<String, PropertyDeclaration>? propertiesOf(String name) => _propertiesOf(name, const _Open.none());
+  Map<String, PropertyDeclaration>? propertiesOf(String name) =>
+      _propertiesOf(ContractTypeName(name), const _Open.none());
 
   /// Resolves the dotted property [path], such as `destination.city`, starting at the type or shape [root].
   ///
   /// Each step goes into a named type or shape, or into the element of a list or a set. It does not go into a map or
   /// a scalar. The result is null when a segment is not a property of what comes before it, such as a property that a
   /// shape does not select.
-  ResolvedPath? resolvePath(String root, String path) => _resolve(root: root, path: path, open: const _Open.none());
+  ResolvedPath? resolvePath(String root, String path) => _resolve(
+    root: ContractTypeName(root),
+    path: ContractPropertyPath(path),
+    open: const _Open.none(),
+  );
 
-  Map<String, PropertyDeclaration>? _propertiesOf(String name, _Open open) {
+  Map<String, PropertyDeclaration>? _propertiesOf(ContractTypeName name, _Open open) {
     if (open.hasType(name)) {
       return null;
     }
@@ -69,13 +75,13 @@ final class ContractTypes {
 
   /// The properties the shape [name] selects, as its source declares them; null when [name] is not a shape, is a
   /// malformed one, or when its source has no properties.
-  Map<String, PropertyDeclaration>? _propertiesOfShape(String name, _Open open) {
+  Map<String, PropertyDeclaration>? _propertiesOfShape(ContractTypeName name, _Open open) {
     final shape = _shape(name);
     if (shape == null) {
       return null;
     }
 
-    final source = _propertiesOf(shape.source, open.withType(name));
+    final source = _propertiesOf(ContractTypeName(shape.source), open.withType(name));
     if (source == null) {
       return null;
     }
@@ -86,23 +92,23 @@ final class ContractTypes {
   /// Each property of the projection [name] is the property its source path ends in, nullable when the path is; none
   /// when its source has none.
   Map<String, PropertyDeclaration>? _propertiesOfProjection({
-    required String name,
+    required ContractTypeName name,
     required ProjectionType projection,
     required _Open open,
   }) {
-    if (!_hasProperties(projection.source, open.withType(name))) {
+    if (!_hasProperties(ContractTypeName(projection.source), open.withType(name))) {
       return null;
     }
 
     return Map.unmodifiable({
       for (final property in projection.paths.keys)
-        property: ?_projected(_propertyOf(owner: name, property: property, open: open)),
+        property: ?_projected(_propertyOf(owner: name, property: ContractPropertyName(property), open: open)),
     });
   }
 
   /// Whether the type or shape [name] has properties, following a projection or a shape to its source without
   /// resolving the paths of the projection.
-  bool _hasProperties(String name, _Open open) {
+  bool _hasProperties(ContractTypeName name, _Open open) {
     if (open.hasType(name)) {
       return false;
     }
@@ -114,18 +120,21 @@ final class ContractTypes {
   }
 
   /// The type or shape a projection or a shape [name] takes its properties from; null for any other name.
-  String? _sourceOf(String name) {
+  ContractTypeName? _sourceOf(ContractTypeName name) {
     final type = contract.types[name];
     if (type is ProjectionType) {
-      return type.source;
+      return ContractTypeName(type.source);
     }
 
-    return _shape(name)?.source;
+    return switch (_shape(name)) {
+      final shape? => ContractTypeName(shape.source),
+      null => null,
+    };
   }
 
   /// The shape [name], or null when it is not a shape, is a malformed one, or when a type has that name, since a type
   /// comes first. The shapes are read only when no type has the name.
-  Shape? _shape(String name) {
+  Shape? _shape(ContractTypeName name) {
     if (contract.types.containsKey(name)) {
       return null;
     }
@@ -141,23 +150,33 @@ final class ContractTypes {
   /// The identity properties every variant of [union] has, with the same type; null unless every variant is an
   /// entity, as a variant without an identity shares none.
   Map<String, PropertyDeclaration>? _sharedIdentity(UnionType union) {
-    final entities = [
-      for (final name in union.variants.values)
-        if (contract.types[name] case final EntityType entity) entity,
-    ];
-
-    if (entities.isEmpty || entities.length != union.variants.length) {
+    final entities = _entitiesOf(union);
+    if (entities == null) {
       return null;
     }
 
-    bool isSharedIdentity(String name, PropertyDeclaration declaration) =>
-        entities.every((entity) => entity.identity.contains(name) && entity.properties[name]?.type == declaration.type);
-
     return Map.unmodifiable({
       for (final MapEntry(:key, :value) in entities.first.properties.entries)
-        if (isSharedIdentity(key, value)) key: value,
+        if (_isSharedIdentity(entities: entities, name: ContractPropertyName(key), declaration: value)) key: value,
     });
   }
+
+  /// The variants of [union], when it has some and every one is an entity; else null.
+  List<EntityType>? _entitiesOf(UnionType union) {
+    final entities = union.variants.values.map((name) => contract.types[name]).whereType<EntityType>().toList();
+    if (entities.isEmpty) {
+      return null;
+    }
+
+    return entities.length == union.variants.length ? entities : null;
+  }
+
+  /// Whether every one of [entities] has [name] in its identity, with the type of [declaration].
+  static bool _isSharedIdentity({
+    required List<EntityType> entities,
+    required ContractPropertyName name,
+    required PropertyDeclaration declaration,
+  }) => entities.every((entity) => entity.identity.contains(name) && entity.properties[name]?.type == declaration.type);
 
   /// The declaration a projection property resolved to: nullable when its path is.
   static PropertyDeclaration? _projected(ResolvedPath? resolved) {
@@ -173,7 +192,11 @@ final class ContractTypes {
   /// path may pass through a type that refers back to the projection (`parent.id`, where `parent` is the projection
   /// itself), and only a property whose path leads back to that same property is a circle. A path that crosses a
   /// collection makes its property cross one too.
-  ResolvedPath? _propertyOf({required String owner, required String property, required _Open open}) {
+  ResolvedPath? _propertyOf({
+    required ContractTypeName owner,
+    required ContractPropertyName property,
+    required _Open open,
+  }) {
     final type = contract.types[owner];
     if (type is ProjectionType) {
       return _propertyOfProjection(owner: owner, projection: type, property: property, open: open);
@@ -194,9 +217,9 @@ final class ContractTypes {
   /// through a type that refers back to the shape, as for a projection: only a property that leads back to that same
   /// property is a circle.
   ResolvedPath? _propertyOfShape({
-    required String owner,
+    required ContractTypeName owner,
     required Shape shape,
-    required String property,
+    required ContractPropertyName property,
     required _Open open,
   }) {
     if (!shape.properties.containsKey(property)) {
@@ -207,14 +230,18 @@ final class ContractTypes {
       return null;
     }
 
-    return _propertyOf(owner: shape.source, property: property, open: open.withProperty(owner, property));
+    return _propertyOf(
+      owner: ContractTypeName(shape.source),
+      property: property,
+      open: open.withProperty(owner, property),
+    );
   }
 
   /// The property [property] of the projection [owner]: the property its path ends in.
   ResolvedPath? _propertyOfProjection({
-    required String owner,
+    required ContractTypeName owner,
     required ProjectionType projection,
-    required String property,
+    required ContractPropertyName property,
     required _Open open,
   }) {
     final path = projection.paths[property];
@@ -226,11 +253,19 @@ final class ContractTypes {
       return null;
     }
 
-    return _resolve(root: projection.source, path: path, open: open.withProperty(owner, property));
+    return _resolve(
+      root: ContractTypeName(projection.source),
+      path: ContractPropertyPath(path),
+      open: open.withProperty(owner, property),
+    );
   }
 
-  ResolvedPath? _resolve({required String root, required String path, required _Open open}) {
-    final segments = path.split('.');
+  ResolvedPath? _resolve({
+    required ContractTypeName root,
+    required ContractPropertyPath path,
+    required _Open open,
+  }) {
+    final segments = path.segments;
     var owner = root;
     var crossesCollection = false;
     var nullable = false;
@@ -258,7 +293,7 @@ final class ContractTypes {
         return null;
       }
 
-      owner = element.name;
+      owner = ContractTypeName(element.name);
     }
 
     return null;
@@ -275,8 +310,8 @@ final class ContractTypes {
 /// What is being looked up, so that a circle ends where it meets itself: a projection or shape by its name while its
 /// source is followed, and a property of a projection or shape while its path is resolved.
 final class _Open {
-  final Set<String> _types;
-  final Set<(String, String)> _properties;
+  final Set<ContractTypeName> _types;
+  final Set<(ContractTypeName, ContractPropertyName)> _properties;
 
   const _Open.none() : _types = const {}, _properties = const {};
 
@@ -285,11 +320,12 @@ final class _Open {
     this._properties,
   );
 
-  bool hasType(String name) => _types.contains(name);
+  bool hasType(ContractTypeName name) => _types.contains(name);
 
-  bool hasProperty(String owner, String property) => _properties.contains((owner, property));
+  bool hasProperty(ContractTypeName owner, ContractPropertyName property) => _properties.contains((owner, property));
 
-  _Open withType(String name) => _Open._({..._types, name}, _properties);
+  _Open withType(ContractTypeName name) => _Open._({..._types, name}, _properties);
 
-  _Open withProperty(String owner, String property) => _Open._(_types, {..._properties, (owner, property)});
+  _Open withProperty(ContractTypeName owner, ContractPropertyName property) =>
+      _Open._(_types, {..._properties, (owner, property)});
 }

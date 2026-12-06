@@ -34,7 +34,7 @@ sealed class EventDeclaration {
   /// The name only serves to locate faults. `Contract.events` calls this for every entry, so a generator rarely needs
   /// to.
   factory EventDeclaration.read(String name, Object? value) => readDeclaration(
-    pointer: '/${Key.events}/${pointerSegment(name)}',
+    pointer: JsonPointer.root.child(ContractKey.events).child(name),
     value: value,
     read: Event._read,
     malformed: (faults) => MalformedEvent(json: JsonObject(asMap(value)), faults: faults),
@@ -75,12 +75,12 @@ final class Event extends EventDeclaration {
   });
 
   static Event? _read(DeclarationReader event) {
-    final type = event.string(Key.type, TextForm.eventType);
-    final source = event.string(Key.source, TextForm.text);
-    final subject = event.string(Key.subject, TextForm.propertyPath);
-    final data = event.string(Key.data, TextForm.typeName);
-    final channel = event.string(Key.channel, TextForm.externalRef);
-    final mode = event.choice(Key.mode, EventMode._byText);
+    final type = event.string(ContractKey.type, TextForm.eventType);
+    final source = event.string(ContractKey.source, TextForm.text);
+    final subject = event.string(ContractKey.subject, TextForm.propertyPath);
+    final data = event.string(ContractKey.data, TextForm.typeName);
+    final channel = event.string(ContractKey.channel, TextForm.externalRef);
+    final mode = event.choice(ContractKey.mode, EventMode._byText);
     if (event.hasFaults) {
       return null;
     }
@@ -106,7 +106,7 @@ enum EventMode {
   binary;
 
   /// Each mode by its text in the contract.
-  static const _byText = {Value.structured: structured, Value.binary: binary};
+  static const _byText = {ContractValue.structured: structured, ContractValue.binary: binary};
 }
 
 /// An event that does not have the form the specification gives it, with every fault found in it.

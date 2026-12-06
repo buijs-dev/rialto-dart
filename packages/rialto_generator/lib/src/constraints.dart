@@ -144,16 +144,16 @@ final class Constraints {
 /// a constraint fits the type of its property, is left to the `rialto` command line (D3.1, D3.8, and D3.5 for a
 /// shape).
 Constraints readConstraints(DeclarationReader declaration) => Constraints(
-  minLength: declaration.optional(Key.minLength, declaration.integer),
-  maxLength: declaration.optional(Key.maxLength, declaration.integer),
-  minimum: declaration.optional(Key.minimum, declaration.number),
-  maximum: declaration.optional(Key.maximum, declaration.number),
-  exclusiveMinimum: declaration.optional(Key.exclusiveMinimum, declaration.number),
-  exclusiveMaximum: declaration.optional(Key.exclusiveMaximum, declaration.number),
-  multipleOf: declaration.optional(Key.multipleOf, declaration.positiveNumber),
-  minItems: declaration.optional(Key.minItems, declaration.integer),
-  maxItems: declaration.optional(Key.maxItems, declaration.integer),
-  uniqueItems: declaration.optional(Key.uniqueItems, declaration.flag) ?? false,
-  pattern: declaration.optional(Key.pattern, declaration.string),
-  format: declaration.optional(Key.format, (key) => declaration.string(key, TextForm.text)),
+  minLength: declaration.optional(ContractKey.minLength, declaration.integer),
+  maxLength: declaration.optional(ContractKey.maxLength, declaration.integer),
+  minimum: declaration.optional(ContractKey.minimum, declaration.number),
+  maximum: declaration.optional(ContractKey.maximum, declaration.number),
+  exclusiveMinimum: declaration.optional(ContractKey.exclusiveMinimum, declaration.number),
+  exclusiveMaximum: declaration.optional(ContractKey.exclusiveMaximum, declaration.number),
+  multipleOf: declaration.optional(ContractKey.multipleOf, declaration.positiveNumber),
+  minItems: declaration.optional(ContractKey.minItems, declaration.integer),
+  maxItems: declaration.optional(ContractKey.maxItems, declaration.integer),
+  uniqueItems: declaration.optional(ContractKey.uniqueItems, declaration.flag) ?? false,
+  pattern: declaration.optional(ContractKey.pattern, declaration.string),
+  format: declaration.optional(ContractKey.format, (key) => declaration.string(key, TextForm.text)),
 );

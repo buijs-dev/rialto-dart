@@ -113,52 +113,22 @@ void main() {
     });
 
     test('when the properties of types and shapes, and property paths, are read, then none throws', () {
-      for (final value in hostile) {
-        for (final types in [
-          {'A': value},
-          for (final kind in ['entity', 'value', 'union', 'projection', 'enum', value])
-            {
-              'A': {'kind': kind, 'properties': value, 'identity': value, 'variants': value, 'source': value},
-              'B': {
-                'kind': kind,
-                'properties': {
-                  'a': {'type': value},
-                  'b': value,
-                },
-                'identity': ['a'],
-                'variants': {'x': 'A', 'y': 'B'},
-                'source': 'A',
-              },
-            },
-        ]) {
-          // Given
-          final contractTypes = ContractTypes(
-            Contract(
-              JsonObject({
-                'types': types,
-                'shapes': {
-                  'S': {'source': value, 'properties': value},
-                  'T': {'source': 'B', 'properties': value},
-                },
-              }),
-            ),
-          );
+      // Given
+      final cases = hostile.expand((value) => _typeSections(value).expand((types) => _namesIn(types, value)));
 
-          for (final name in ['A', 'B', 'S', 'T', 'missing']) {
-            // When
-            void readingProperties() => touch(contractTypes.propertiesOf(name));
+      for (final (:types, :contractTypes, :name) in cases) {
+        // When
+        void readingProperties() => touch(contractTypes.propertiesOf(name));
 
-            // Then
-            expect(readingProperties, returnsNormally, reason: '$types');
+        // Then
+        expect(readingProperties, returnsNormally, reason: '$types');
 
-            for (final path in ['a', 'a.b', 'b.c', '', '.', 'a..b']) {
-              // When
-              void resolving() => contractTypes.resolvePath(name, path);
+        for (final path in ['a', 'a.b', 'b.c', '', '.', 'a..b']) {
+          // When
+          void resolving() => contractTypes.resolvePath(name, path);
 
-              // Then
-              expect(resolving, returnsNormally, reason: '$types $path');
-            }
-          }
+          // Then
+          expect(resolving, returnsNormally, reason: '$types $path');
         }
       }
     });
@@ -474,6 +444,48 @@ Map<String, Object?> _event(Object? value) => {
 
 /// A tiebreaker with [value] under each key the model reads.
 Map<String, Object?> _tiebreaker(Object? value) => {'field': value, 'direction': value};
+
+/// The types sections to read the properties of, each with [value] where a type, a property, a source or a list is
+/// expected.
+List<Map<String, Object?>> _typeSections(Object? value) => [
+  {'A': value},
+  for (final kind in ['entity', 'value', 'union', 'projection', 'enum', value])
+    {
+      'A': {'kind': kind, 'properties': value, 'identity': value, 'variants': value, 'source': value},
+      'B': {
+        'kind': kind,
+        'properties': {
+          'a': {'type': value},
+          'b': value,
+        },
+        'identity': ['a'],
+        'variants': {'x': 'A', 'y': 'B'},
+        'source': 'A',
+      },
+    },
+];
+
+/// Each name to read in the contract types of [types], with shapes whose source and properties are [value].
+List<({Map<String, Object?> types, ContractTypes contractTypes, String name})> _namesIn(
+  Map<String, Object?> types,
+  Object? value,
+) {
+  final contractTypes = ContractTypes(
+    Contract(
+      JsonObject({
+        'types': types,
+        'shapes': {
+          'S': {'source': value, 'properties': value},
+          'T': {'source': 'B', 'properties': value},
+        },
+      }),
+    ),
+  );
+
+  return [
+    for (final name in ['A', 'B', 'S', 'T', 'missing']) (types: types, contractTypes: contractTypes, name: name),
+  ];
+}
 
 /// [value] under each of [keys].
 Map<String, Object?> _keys(List<String> keys, Object? value) => {for (final key in keys) key: value};

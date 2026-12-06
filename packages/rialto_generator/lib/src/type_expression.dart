@@ -18,32 +18,40 @@ import 'contract_terms.dart';
 /// may be null is a flag of the collection, such as [ListType.nullableElements].
 sealed class TypeExpression {
   static const _scalars = {
-    Scalar.boolean,
-    Scalar.int32,
-    Scalar.int64,
-    Scalar.decimal,
-    Scalar.float64,
-    Scalar.string,
-    Scalar.uuid,
-    Scalar.date,
-    Scalar.time,
-    Scalar.localDateTime,
-    Scalar.instant,
-    Scalar.offsetDateTime,
-    Scalar.zonedDateTime,
-    Scalar.duration,
-    Scalar.period,
-    Scalar.bytes,
-    Scalar.json,
-    Scalar.binary,
+    ContractScalar.boolean,
+    ContractScalar.int32,
+    ContractScalar.int64,
+    ContractScalar.decimal,
+    ContractScalar.float64,
+    ContractScalar.string,
+    ContractScalar.uuid,
+    ContractScalar.date,
+    ContractScalar.time,
+    ContractScalar.localDateTime,
+    ContractScalar.instant,
+    ContractScalar.offsetDateTime,
+    ContractScalar.zonedDateTime,
+    ContractScalar.duration,
+    ContractScalar.period,
+    ContractScalar.bytes,
+    ContractScalar.json,
+    ContractScalar.binary,
   };
 
   /// The scalars that may be the key of a map.
-  static const _mapKeys = {Scalar.string, Scalar.uuid, Scalar.int32, Scalar.int64, Scalar.date};
+  static const _mapKeys = {
+    ContractScalar.string,
+    ContractScalar.uuid,
+    ContractScalar.int32,
+    ContractScalar.int64,
+    ContractScalar.date,
+  };
 
   /// `decimal(p,s)`, with each of `p` and `s` written as `0` or without leading zeros (K2.12).
-  static final _decimal = RegExp('^${Scalar.decimal}\\((0|[1-9]\\d*),(0|[1-9]\\d*)\\)\$');
-  static final _collection = RegExp('^(${Collection.list}|${Collection.set}|${Collection.map})<(.+)>\$');
+  static final _decimal = RegExp('^${ContractScalar.decimal}\\((0|[1-9]\\d*),(0|[1-9]\\d*)\\)\$');
+  static final _collection = RegExp(
+    '^(${ContractCollection.list}|${ContractCollection.set}|${ContractCollection.map})<(.+)>\$',
+  );
 
   /// The largest precision of a decimal (K2.12).
   static const _maxPrecision = 38;
@@ -76,7 +84,7 @@ sealed class TypeExpression {
 
     final kind = collection.group(1)!;
     final arguments = collection.group(2)!;
-    if (kind == Collection.map) {
+    if (kind == ContractCollection.map) {
       return _parseMap(arguments);
     }
 
@@ -85,7 +93,7 @@ sealed class TypeExpression {
       return null;
     }
 
-    if (kind == Collection.list) {
+    if (kind == ContractCollection.list) {
       return ListType(element.$1, element.$2);
     }
 
@@ -152,7 +160,7 @@ sealed class TypeExpression {
       return null;
     }
 
-    return ScalarType(name: Scalar.decimal, precision: precision, scale: scale);
+    return ScalarType(name: ContractScalar.decimal, precision: precision, scale: scale);
   }
 
   /// The expression in its canonical form, such as `decimal(8,3)` or `map<string, Thing?>`: like the contract writes
@@ -162,10 +170,12 @@ sealed class TypeExpression {
     ScalarType(:final name, :final precision?, :final scale?) => '$name($precision,$scale)',
     ScalarType(:final name) => name,
     NamedType(:final name) => name,
-    ListType(:final element, :final nullableElements) => '${Collection.list}<$element${nullableElements ? '?' : ''}>',
-    SetType(:final element, :final nullableElements) => '${Collection.set}<$element${nullableElements ? '?' : ''}>',
+    ListType(:final element, :final nullableElements) =>
+      '${ContractCollection.list}<$element${nullableElements ? '?' : ''}>',
+    SetType(:final element, :final nullableElements) =>
+      '${ContractCollection.set}<$element${nullableElements ? '?' : ''}>',
     MapType(:final key, :final value, :final nullableValues) =>
-      '${Collection.map}<$key, $value${nullableValues ? '?' : ''}>',
+      '${ContractCollection.map}<$key, $value${nullableValues ? '?' : ''}>',
   };
 }
 
@@ -228,7 +238,7 @@ final class ListType extends TypeExpression {
       other is ListType && (other.element, other.nullableElements) == (element, nullableElements);
 
   @override
-  int get hashCode => Object.hash(Collection.list, element, nullableElements);
+  int get hashCode => Object.hash(ContractCollection.list, element, nullableElements);
 }
 
 /// A collection without duplicates, `set<T>`, or `set<T?>` when its elements may be null.
@@ -249,7 +259,7 @@ final class SetType extends TypeExpression {
       other is SetType && (other.element, other.nullableElements) == (element, nullableElements);
 
   @override
-  int get hashCode => Object.hash(Collection.set, element, nullableElements);
+  int get hashCode => Object.hash(ContractCollection.set, element, nullableElements);
 }
 
 /// A map, `map<K, V>`, or `map<K, V?>` when its values may be null.
@@ -274,5 +284,5 @@ final class MapType extends TypeExpression {
       other is MapType && (other.key, other.value, other.nullableValues) == (key, value, nullableValues);
 
   @override
-  int get hashCode => Object.hash(Collection.map, key, value, nullableValues);
+  int get hashCode => Object.hash(ContractCollection.map, key, value, nullableValues);
 }

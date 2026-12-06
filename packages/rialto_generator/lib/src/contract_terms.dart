@@ -13,201 +13,201 @@
 // each is written once.
 
 /// The keys of the contract that the model reads.
-abstract final class Key {
+extension type const ContractKey(String text) implements String {
   // The sections of a contract.
-  static const auth = 'auth';
-  static const errors = 'errors';
-  static const events = 'events';
-  static const info = 'info';
-  static const mappings = 'mappings';
-  static const navigation = 'navigation';
-  static const operations = 'operations';
-  static const rialto = 'rialto';
-  static const shapes = 'shapes';
-  static const sources = 'sources';
-  static const storage = 'storage';
-  static const streams = 'streams';
-  static const subscriptions = 'subscriptions';
-  static const types = 'types';
-  static const views = 'views';
+  static const auth = ContractKey('auth');
+  static const errors = ContractKey('errors');
+  static const events = ContractKey('events');
+  static const info = ContractKey('info');
+  static const mappings = ContractKey('mappings');
+  static const navigation = ContractKey('navigation');
+  static const operations = ContractKey('operations');
+  static const rialto = ContractKey('rialto');
+  static const shapes = ContractKey('shapes');
+  static const sources = ContractKey('sources');
+  static const storage = ContractKey('storage');
+  static const streams = ContractKey('streams');
+  static const subscriptions = ContractKey('subscriptions');
+  static const types = ContractKey('types');
+  static const views = ContractKey('views');
 
   // The keys of a declaration, or of an object in one.
-  static const absentWhen = 'absentWhen';
-  static const aggregateRoot = 'aggregateRoot';
-  static const as = 'as';
-  static const by = 'by';
-  static const channel = 'channel';
-  static const command = 'command';
-  static const converter = 'converter';
-  static const custom = 'custom';
-  static const data = 'data';
-  static const defaultValue = 'default';
-  static const description = 'description';
-  static const direction = 'direction';
-  static const discriminator = 'discriminator';
-  static const emits = 'emits';
-  static const exclusiveMaximum = 'exclusiveMaximum';
-  static const exclusiveMinimum = 'exclusiveMinimum';
-  static const extensible = 'extensible';
-  static const fallback = 'fallback';
-  static const field = 'field';
-  static const format = 'format';
-  static const handler = 'handler';
-  static const identity = 'identity';
-  static const ignore = 'ignore';
-  static const immutable = 'immutable';
-  static const input = 'input';
-  static const invariant = 'invariant';
-  static const kind = 'kind';
-  static const maxItems = 'maxItems';
-  static const maxLength = 'maxLength';
-  static const maxSize = 'maxSize';
-  static const maximum = 'maximum';
-  static const maximumOf = 'maximumOf';
-  static const mediaTypes = 'mediaTypes';
-  static const members = 'members';
-  static const minItems = 'minItems';
-  static const minLength = 'minLength';
-  static const minimum = 'minimum';
-  static const minimumOf = 'minimumOf';
-  static const mode = 'mode';
-  static const multipleOf = 'multipleOf';
-  static const nullAs = 'nullAs';
-  static const nullable = 'nullable';
-  static const nulls = 'nulls';
-  static const onDuplicate = 'onDuplicate';
-  static const output = 'output';
-  static const parameters = 'parameters';
-  static const partial = 'partial';
-  static const pattern = 'pattern';
-  static const phase = 'phase';
-  static const presence = 'presence';
-  static const properties = 'properties';
-  static const provider = 'provider';
-  static const relation = 'relation';
-  static const requiredWhen = 'requiredWhen';
-  static const rest = 'rest';
-  static const role = 'role';
-  static const rules = 'rules';
-  static const scope = 'scope';
-  static const select = 'select';
-  static const shape = 'shape';
-  static const source = 'source';
-  static const strategy = 'strategy';
-  static const subject = 'subject';
-  static const target = 'target';
-  static const toSource = 'toSource';
-  static const toTarget = 'toTarget';
-  static const transition = 'transition';
-  static const type = 'type';
-  static const uniqueItems = 'uniqueItems';
-  static const unknown = 'unknown';
-  static const value = 'value';
-  static const variants = 'variants';
-  static const version = 'version';
-  static const via = 'via';
-  static const wraps = 'wraps';
+  static const absentWhen = ContractKey('absentWhen');
+  static const aggregateRoot = ContractKey('aggregateRoot');
+  static const as = ContractKey('as');
+  static const by = ContractKey('by');
+  static const channel = ContractKey('channel');
+  static const command = ContractKey('command');
+  static const converter = ContractKey('converter');
+  static const custom = ContractKey('custom');
+  static const data = ContractKey('data');
+  static const defaultValue = ContractKey('default');
+  static const description = ContractKey('description');
+  static const direction = ContractKey('direction');
+  static const discriminator = ContractKey('discriminator');
+  static const emits = ContractKey('emits');
+  static const exclusiveMaximum = ContractKey('exclusiveMaximum');
+  static const exclusiveMinimum = ContractKey('exclusiveMinimum');
+  static const extensible = ContractKey('extensible');
+  static const fallback = ContractKey('fallback');
+  static const field = ContractKey('field');
+  static const format = ContractKey('format');
+  static const handler = ContractKey('handler');
+  static const identity = ContractKey('identity');
+  static const ignore = ContractKey('ignore');
+  static const immutable = ContractKey('immutable');
+  static const input = ContractKey('input');
+  static const invariant = ContractKey('invariant');
+  static const kind = ContractKey('kind');
+  static const maxItems = ContractKey('maxItems');
+  static const maxLength = ContractKey('maxLength');
+  static const maxSize = ContractKey('maxSize');
+  static const maximum = ContractKey('maximum');
+  static const maximumOf = ContractKey('maximumOf');
+  static const mediaTypes = ContractKey('mediaTypes');
+  static const members = ContractKey('members');
+  static const minItems = ContractKey('minItems');
+  static const minLength = ContractKey('minLength');
+  static const minimum = ContractKey('minimum');
+  static const minimumOf = ContractKey('minimumOf');
+  static const mode = ContractKey('mode');
+  static const multipleOf = ContractKey('multipleOf');
+  static const nullAs = ContractKey('nullAs');
+  static const nullable = ContractKey('nullable');
+  static const nulls = ContractKey('nulls');
+  static const onDuplicate = ContractKey('onDuplicate');
+  static const output = ContractKey('output');
+  static const parameters = ContractKey('parameters');
+  static const partial = ContractKey('partial');
+  static const pattern = ContractKey('pattern');
+  static const phase = ContractKey('phase');
+  static const presence = ContractKey('presence');
+  static const properties = ContractKey('properties');
+  static const provider = ContractKey('provider');
+  static const relation = ContractKey('relation');
+  static const requiredWhen = ContractKey('requiredWhen');
+  static const rest = ContractKey('rest');
+  static const role = ContractKey('role');
+  static const rules = ContractKey('rules');
+  static const scope = ContractKey('scope');
+  static const select = ContractKey('select');
+  static const shape = ContractKey('shape');
+  static const source = ContractKey('source');
+  static const strategy = ContractKey('strategy');
+  static const subject = ContractKey('subject');
+  static const target = ContractKey('target');
+  static const toSource = ContractKey('toSource');
+  static const toTarget = ContractKey('toTarget');
+  static const transition = ContractKey('transition');
+  static const type = ContractKey('type');
+  static const uniqueItems = ContractKey('uniqueItems');
+  static const unknown = ContractKey('unknown');
+  static const value = ContractKey('value');
+  static const variants = ContractKey('variants');
+  static const version = ContractKey('version');
+  static const via = ContractKey('via');
+  static const wraps = ContractKey('wraps');
 }
 
 /// The values of the contract that the model compares with.
-abstract final class Value {
+extension type const ContractValue(String text) implements String {
   // The kinds of a type.
-  static const entity = 'entity';
-  static const value = 'value';
-  static const enumeration = 'enum';
-  static const projection = 'projection';
-  static const union = 'union';
+  static const entity = ContractValue('entity');
+  static const value = ContractValue('value');
+  static const enumeration = ContractValue('enum');
+  static const projection = ContractValue('projection');
+  static const union = ContractValue('union');
 
   /// The one form of `handler`.
-  static const authored = 'authored';
+  static const authored = ContractValue('authored');
 
   /// The one form of `by` of a subject, and a role of a property of a shape.
-  static const actor = 'actor';
+  static const actor = ContractValue('actor');
 
   // The roles of a property of a shape.
-  static const caller = 'caller';
-  static const application = 'application';
-  static const storage = 'storage';
-  static const derived = 'derived';
+  static const caller = ContractValue('caller');
+  static const application = ContractValue('application');
+  static const storage = ContractValue('storage');
+  static const derived = ContractValue('derived');
 
   // The forms in which a caller sends a property of a command shape, besides value.
-  static const identity = 'identity';
-  static const command = 'command';
+  static const identity = ContractValue('identity');
+  static const command = ContractValue('command');
 
   // The commands of a shape, and the strategies of an update.
-  static const create = 'create';
-  static const update = 'update';
-  static const mergePatch = 'merge-patch';
-  static const replace = 'replace';
+  static const create = ContractValue('create');
+  static const update = ContractValue('update');
+  static const mergePatch = ContractValue('merge-patch');
+  static const replace = ContractValue('replace');
 
   // The relations of a property.
-  static const owned = 'owned';
-  static const reference = 'reference';
+  static const owned = ContractValue('owned');
+  static const reference = ContractValue('reference');
 
   // The phases of a default, besides storage.
-  static const decode = 'decode';
-  static const business = 'business';
+  static const decode = ContractValue('decode');
+  static const business = ContractValue('business');
 
   // The directions of a mapping, which are also the directions of a converter.
-  static const toTarget = 'toTarget';
-  static const toSource = 'toSource';
-  static const both = 'both';
+  static const toTarget = ContractValue('toTarget');
+  static const toSource = ContractValue('toSource');
+  static const both = ContractValue('both');
 
   // The null policies and scopes of a converter.
-  static const pass = 'pass';
-  static const skip = 'skip';
-  static const whole = 'whole';
-  static const element = 'element';
+  static const pass = ContractValue('pass');
+  static const skip = ContractValue('skip');
+  static const whole = ContractValue('whole');
+  static const element = ContractValue('element');
 
   // The duplicate policies of a set or a map.
-  static const reject = 'reject';
-  static const keepFirst = 'keepFirst';
+  static const reject = ContractValue('reject');
+  static const keepFirst = ContractValue('keepFirst');
 
   /// The one form of `unknown`.
-  static const keep = 'keep';
+  static const keep = ContractValue('keep');
 
   /// The one form of `nullAs`.
-  static const empty = 'empty';
+  static const empty = ContractValue('empty');
 
   /// The one form of `version` of a property mapping.
-  static const stored = 'stored';
+  static const stored = ContractValue('stored');
 
   // The modes of an event.
-  static const structured = 'structured';
-  static const binary = 'binary';
+  static const structured = ContractValue('structured');
+  static const binary = ContractValue('binary');
 
   // The directions of a sort.
-  static const asc = 'asc';
-  static const desc = 'desc';
+  static const asc = ContractValue('asc');
+  static const desc = ContractValue('desc');
 }
 
 /// The scalars of a type expression (K2.12).
-abstract final class Scalar {
-  static const boolean = 'boolean';
-  static const int32 = 'int32';
-  static const int64 = 'int64';
-  static const decimal = 'decimal';
-  static const float64 = 'float64';
-  static const string = 'string';
-  static const uuid = 'uuid';
-  static const date = 'date';
-  static const time = 'time';
-  static const localDateTime = 'localDateTime';
-  static const instant = 'instant';
-  static const offsetDateTime = 'offsetDateTime';
-  static const zonedDateTime = 'zonedDateTime';
-  static const duration = 'duration';
-  static const period = 'period';
-  static const bytes = 'bytes';
-  static const json = 'json';
-  static const binary = 'binary';
+extension type const ContractScalar(String text) implements String {
+  static const boolean = ContractScalar('boolean');
+  static const int32 = ContractScalar('int32');
+  static const int64 = ContractScalar('int64');
+  static const decimal = ContractScalar('decimal');
+  static const float64 = ContractScalar('float64');
+  static const string = ContractScalar('string');
+  static const uuid = ContractScalar('uuid');
+  static const date = ContractScalar('date');
+  static const time = ContractScalar('time');
+  static const localDateTime = ContractScalar('localDateTime');
+  static const instant = ContractScalar('instant');
+  static const offsetDateTime = ContractScalar('offsetDateTime');
+  static const zonedDateTime = ContractScalar('zonedDateTime');
+  static const duration = ContractScalar('duration');
+  static const period = ContractScalar('period');
+  static const bytes = ContractScalar('bytes');
+  static const json = ContractScalar('json');
+  static const binary = ContractScalar('binary');
 }
 
 /// The collections of a type expression (K2.12).
-abstract final class Collection {
-  static const list = 'list';
-  static const set = 'set';
-  static const map = 'map';
+extension type const ContractCollection(String text) implements String {
+  static const list = ContractCollection('list');
+  static const set = ContractCollection('set');
+  static const map = ContractCollection('map');
 }
 
 /// A form that a string of the contract must have, as the JSON Schema of the contract format gives it, such as a

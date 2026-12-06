@@ -27,6 +27,11 @@ void main() {
     return (File('${work.path}/$name')..writeAsStringSync(text)).path;
   }
 
+  /// The value of [document] at each of [pointers], by its pointer.
+  Map<String, Object?> valuesAt(LocatedDocument document, List<String> pointers) => {
+    for (final pointer in pointers) pointer: document.at(pointer),
+  };
+
   (String, int?, int?) position(LocatedDocument document, String pointer) {
     final location = document.locate(pointer);
     return (location.file, location.line, location.column);
@@ -44,11 +49,18 @@ void main() {
           'c/d~e': 1,
         },
       });
-      expect(position(document, ''), ('doc.yaml', 1, 1));
-      expect(position(document, '/a'), ('doc.yaml', 1, 1));
-      expect(position(document, '/a/b'), ('doc.yaml', 2, 3));
-      expect(position(document, '/a/b/1'), ('doc.yaml', 2, 10));
-      expect(position(document, '/a/c~1d~0e'), ('doc.yaml', 3, 3));
+      expect(
+        {
+          for (final pointer in ['', '/a', '/a/b', '/a/b/1', '/a/c~1d~0e']) pointer: position(document, pointer),
+        },
+        {
+          '': ('doc.yaml', 1, 1),
+          '/a': ('doc.yaml', 1, 1),
+          '/a/b': ('doc.yaml', 2, 3),
+          '/a/b/1': ('doc.yaml', 2, 10),
+          '/a/c~1d~0e': ('doc.yaml', 3, 3),
+        },
+      );
     });
 
     test('when a pointer has no position, then it is located at its nearest ancestor', () {
@@ -114,13 +126,15 @@ void main() {
       );
 
       // Then
-      expect(document.at('/int'), 42);
-      expect(document.at('/huge'), BigInt.parse('123456789012345678901234567890'));
-      expect(document.at('/price'), const DecimalNumber('12.50'));
-      expect(document.at('/exp'), const DecimalNumber('-2.5e3'));
-      expect(document.at('/json/m'), const DecimalNumber('0.1234567890123456789'));
-      expect(document.at('/quoted'), '1.5');
-      expect(document.at('/endless'), double.infinity);
+      expect(valuesAt(document, ['/int', '/huge', '/price', '/exp', '/json/m', '/quoted', '/endless']), {
+        '/int': 42,
+        '/huge': BigInt.parse('123456789012345678901234567890'),
+        '/price': const DecimalNumber('12.50'),
+        '/exp': const DecimalNumber('-2.5e3'),
+        '/json/m': const DecimalNumber('0.1234567890123456789'),
+        '/quoted': '1.5',
+        '/endless': double.infinity,
+      });
     });
 
     test('when it is beyond a double, then it keeps its exact value (K2.1)', () {
@@ -131,10 +145,12 @@ void main() {
       final document = readText('large: 1e400\nsmall: -1e400\nint: $digits\nnan: .nan\n', 'doc.yaml');
 
       // Then
-      expect(document.at('/large'), const DecimalNumber('1e400'));
-      expect(document.at('/small'), const DecimalNumber('-1e400'));
-      expect(document.at('/int'), BigInt.parse(digits));
-      expect(document.at('/nan'), isNaN);
+      expect(valuesAt(document, ['/large', '/small', '/int', '/nan']), {
+        '/large': const DecimalNumber('1e400'),
+        '/small': const DecimalNumber('-1e400'),
+        '/int': BigInt.parse(digits),
+        '/nan': isNaN,
+      });
     });
 
     test('when it has a tag, an anchor, quotes or escapes, then it is read without them (K1.11)', () {
@@ -172,11 +188,13 @@ void main() {
       );
 
       // Then
-      expect(document.at('/small'), 31);
-      expect(document.at('/octal'), 15);
-      expect(document.at('/full'), BigInt.parse('FFFFFFFFFFFFFFFF', radix: 16));
-      expect(document.at('/wide'), BigInt.parse('1FFFFFFFFFFFFFFFF', radix: 16));
-      expect(document.at('/text'), '0x1F');
+      expect(valuesAt(document, ['/small', '/octal', '/full', '/wide', '/text']), {
+        '/small': 31,
+        '/octal': 15,
+        '/full': BigInt.parse('FFFFFFFFFFFFFFFF', radix: 16),
+        '/wide': BigInt.parse('1FFFFFFFFFFFFFFFF', radix: 16),
+        '/text': '0x1F',
+      });
     });
 
     test('when it is a hexadecimal integer tagged and quoted, or anchored, then it keeps its exact value', () {

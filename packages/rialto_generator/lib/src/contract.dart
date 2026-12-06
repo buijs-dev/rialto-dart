@@ -14,6 +14,7 @@ import 'contract_terms.dart';
 import 'declaration_reader.dart';
 import 'events.dart';
 import 'json_object.dart';
+import 'json_pointer.dart';
 import 'json_values.dart';
 import 'mappings.dart';
 import 'operations.dart';
@@ -37,23 +38,23 @@ final class Contract {
   final JsonObject json;
 
   /// The types, by name: each in the class of its kind, or a [MalformedType] with every fault.
-  late final Map<String, TypeDeclaration> types = _read(Key.types, TypeDeclaration.read);
+  late final Map<String, TypeDeclaration> types = _read(ContractKey.types, TypeDeclaration.read);
 
   /// The shapes, by name: each a [Shape], or a [MalformedShape] with every fault.
-  late final Map<String, ShapeDeclaration> shapes = _read(Key.shapes, ShapeDeclaration.read);
+  late final Map<String, ShapeDeclaration> shapes = _read(ContractKey.shapes, ShapeDeclaration.read);
 
   /// The operations, by name: each an [Operation], or a [MalformedOperation] with every fault.
-  late final Map<String, OperationDeclaration> operations = _read(Key.operations, OperationDeclaration.read);
+  late final Map<String, OperationDeclaration> operations = _read(ContractKey.operations, OperationDeclaration.read);
 
   /// The events, by name: each an [Event], or a [MalformedEvent] with every fault.
-  late final Map<String, EventDeclaration> events = _read(Key.events, EventDeclaration.read);
+  late final Map<String, EventDeclaration> events = _read(ContractKey.events, EventDeclaration.read);
 
   /// The entries of `mappings`, in order: each a [Mapping], or a [MalformedMapping] with every fault.
   ///
   /// It is empty when the contract has no mappings, and also when `mappings` is not a list, which [faults] then
   /// reports.
   late final List<MappingDeclaration> mappings = List.unmodifiable([
-    for (final (index, value) in asList(json[Key.mappings]).indexed) MappingDeclaration.read(index, value),
+    for (final (index, value) in asList(json[ContractKey.mappings]).indexed) MappingDeclaration.read(index, value),
   ]);
 
   /// Every fault in the types, shapes, operations, events and mappings; empty when the contract has none.
@@ -66,31 +67,31 @@ final class Contract {
   /// It does not cover what this model does not type yet, such as the sections held as plain JSON or the `list` of an
   /// operation; a tiebreaker, which a generator reads with `TiebreakerDeclaration.read`, reports its own faults.
   late final List<ContractFault> faults = List.unmodifiable([
-    ..._sectionFaults(name: Key.types, declarations: types, read: TypeDeclaration.read),
-    ..._sectionFaults(name: Key.shapes, declarations: shapes, read: ShapeDeclaration.read),
-    ..._sectionFaults(name: Key.operations, declarations: operations, read: OperationDeclaration.read),
-    ..._sectionFaults(name: Key.events, declarations: events, read: EventDeclaration.read),
+    ..._sectionFaults(name: ContractKey.types, declarations: types, read: TypeDeclaration.read),
+    ..._sectionFaults(name: ContractKey.shapes, declarations: shapes, read: ShapeDeclaration.read),
+    ..._sectionFaults(name: ContractKey.operations, declarations: operations, read: OperationDeclaration.read),
+    ..._sectionFaults(name: ContractKey.events, declarations: events, read: EventDeclaration.read),
     ..._mappingFaults(),
   ]);
 
   Contract(this.json);
 
   /// The version of the contract format (`rialto`), such as `1.0.0`, or null when the contract has none.
-  String? get rialto => json.string(Key.rialto);
+  String? get rialto => json.string(ContractKey.rialto);
 
   /// The version of the contract itself (`info.version`), or null when the contract has none.
-  String? get version => info.string(Key.version);
+  String? get version => info.string(ContractKey.version);
 
   /// The `info` section, or an empty object when the contract has none; the same holds for the sections below.
-  JsonObject get info => json.object(Key.info);
-  JsonObject get sources => json.object(Key.sources);
-  JsonObject get streams => json.object(Key.streams);
-  JsonObject get subscriptions => json.object(Key.subscriptions);
-  JsonObject get storage => json.object(Key.storage);
-  JsonObject get views => json.object(Key.views);
-  JsonObject get navigation => json.object(Key.navigation);
-  JsonObject get errors => json.object(Key.errors);
-  JsonObject get auth => json.object(Key.auth);
+  JsonObject get info => json.object(ContractKey.info);
+  JsonObject get sources => json.object(ContractKey.sources);
+  JsonObject get streams => json.object(ContractKey.streams);
+  JsonObject get subscriptions => json.object(ContractKey.subscriptions);
+  JsonObject get storage => json.object(ContractKey.storage);
+  JsonObject get views => json.object(ContractKey.views);
+  JsonObject get navigation => json.object(ContractKey.navigation);
+  JsonObject get errors => json.object(ContractKey.errors);
+  JsonObject get auth => json.object(ContractKey.auth);
 
   /// The faults of the section [name]: those of its [declarations], which are already read. Only when one name
   /// hides another with the same text are the entries read again with [read], because [declarations] lacks the
@@ -105,7 +106,7 @@ final class Contract {
       return _notObjectFaults(name);
     }
 
-    final keyTwice = keyTwiceFault(pointer: '/$name', value: section, json: asMap(section));
+    final keyTwice = keyTwiceFault(pointer: JsonPointer.root.child(name), value: section, json: asMap(section));
     if (keyTwice == null) {
       return _faultsOf(declarations.values);
     }
@@ -127,8 +128,8 @@ final class Contract {
 
   /// The faults of the mappings: that `mappings` is not a list, or else those of each malformed entry.
   List<ContractFault> _mappingFaults() {
-    if (json.containsKey(Key.mappings) && json[Key.mappings] is! List) {
-      return [ContractFault('/${Key.mappings}', 'is no list')];
+    if (json.containsKey(ContractKey.mappings) && json[ContractKey.mappings] is! List) {
+      return [ContractFault('/${ContractKey.mappings}', 'is no list')];
     }
 
     return _faultsOf(mappings);

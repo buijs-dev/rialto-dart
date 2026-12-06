@@ -12,6 +12,7 @@
 import 'package:rialto_generator/rialto_generator.dart';
 import 'package:rialto_generator/src/contract_terms.dart';
 import 'package:rialto_generator/src/declaration_reader.dart';
+import 'package:rialto_generator/src/json_pointer.dart';
 import 'package:test/test.dart';
 
 /// The reads of [DeclarationReader] that the declarations build on, read through [readDeclaration].
@@ -24,7 +25,7 @@ void main() {
     Object? result;
     var faults = const <ContractFault>[];
     readDeclaration<Object>(
-      pointer: '/d',
+      pointer: const JsonPointer('/d'),
       value: value,
       read: (reader) {
         result = read(reader);
@@ -43,7 +44,7 @@ void main() {
       };
 
       // When
-      final (read, faults) = readOf(value, (reader) => reader.stringMap(key: 'm'));
+      final (read, faults) = readOf(value, (reader) => reader.stringMap(key: const ContractKey('m')));
 
       // Then
       expect(read, isNull);
@@ -57,7 +58,7 @@ void main() {
       // When
       final (read, faults) = readOf({
         'm': {'a': 'x', 'b': 'y'},
-      }, (reader) => reader.stringMap(key: 'm'));
+      }, (reader) => reader.stringMap(key: const ContractKey('m')));
 
       // Then
       expect(read, {'a': 'x', 'b': 'y'});
@@ -68,7 +69,9 @@ void main() {
   group('given a reference', () {
     test('when it is <source>#<location>, then it is read as written', () {
       // When
-      final (read, faults) = readOf({'r': 'api#/paths'}, (reader) => reader.string('r', TextForm.externalRef));
+      final (read, faults) = readOf({
+        'r': 'api#/paths',
+      }, (reader) => reader.string(const ContractKey('r'), TextForm.externalRef));
 
       // Then
       expect(read, 'api#/paths');
@@ -78,7 +81,9 @@ void main() {
     test('when it names no source, then it is a fault at its key', () {
       for (final text in ['/paths', '#/paths']) {
         // When
-        final (read, faults) = readOf({'r': text}, (reader) => reader.string('r', TextForm.externalRef));
+        final (read, faults) = readOf({
+          'r': text,
+        }, (reader) => reader.string(const ContractKey('r'), TextForm.externalRef));
 
         // Then
         expect(read, isNull, reason: text);
@@ -91,7 +96,7 @@ void main() {
     test('when it is an int, a BigInt, a double or a decimal number that fits an int, then it gives that int', () {
       for (final value in [50, BigInt.from(50), 50.0, const DecimalNumber('5e1')]) {
         // When
-        final (read, faults) = readOf({'n': value}, (reader) => reader.integer('n'));
+        final (read, faults) = readOf({'n': value}, (reader) => reader.integer(const ContractKey('n')));
 
         // Then
         expect(read, 50, reason: '$value');
@@ -102,7 +107,7 @@ void main() {
     test('when it is at the edges of its range, then it is read; when it is beyond them, then it is a fault', () {
       for (final (value, minimum) in [(0, 0), (2147483647, 0), (1, 1)]) {
         // When
-        final (read, faults) = readOf({'n': value}, (reader) => reader.integer('n', minimum));
+        final (read, faults) = readOf({'n': value}, (reader) => reader.integer(const ContractKey('n'), minimum));
 
         // Then
         expect(read, value, reason: '$value');
@@ -111,7 +116,7 @@ void main() {
 
       for (final (value, minimum) in [(-1, 0), (2147483648, 0), (0, 1)]) {
         // When
-        final (read, faults) = readOf({'n': value}, (reader) => reader.integer('n', minimum));
+        final (read, faults) = readOf({'n': value}, (reader) => reader.integer(const ContractKey('n'), minimum));
 
         // Then
         expect(read, isNull, reason: '$value');

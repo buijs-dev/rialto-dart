@@ -15,6 +15,18 @@ final _index = RegExp(r'^(0|[1-9][0-9]*)$');
 /// A `~` that does not start an escape: only `~0` and `~1` are one (RFC 6901).
 final _invalidEscape = RegExp(r'~(?![01])');
 
+/// A JSON Pointer (RFC 6901), such as `/types/Order`: where an element is in a document.
+extension type const JsonPointer(String text) implements String {
+  /// The pointer of the whole document.
+  static const root = JsonPointer('');
+
+  /// The pointer of [key] in the object at this pointer.
+  JsonPointer child(String key) => JsonPointer('$text/${pointerSegment(key)}');
+
+  /// The pointer of the element at [index] in the list at this pointer.
+  JsonPointer element(int index) => JsonPointer('$text/$index');
+}
+
 /// Escapes one JSON Pointer segment (RFC 6901).
 String pointerSegment(String name) => name.replaceAll('~', '~0').replaceAll('/', '~1');
 

@@ -36,7 +36,7 @@ sealed class ShapeDeclaration {
   /// The name only serves to locate faults. `Contract.shapes` calls this for every entry, so a generator rarely needs
   /// to.
   factory ShapeDeclaration.read(String name, Object? value) => readDeclaration(
-    pointer: '/${Key.shapes}/${pointerSegment(name)}',
+    pointer: JsonPointer.root.child(ContractKey.shapes).child(name),
     value: value,
     read: Shape._read,
     malformed: (faults) => MalformedShape(json: JsonObject(asMap(value)), faults: faults),
@@ -87,18 +87,25 @@ final class Shape extends ShapeDeclaration {
   });
 
   static Shape? _read(DeclarationReader shape) {
-    final source = shape.string(Key.source, TextForm.typeName);
-    final properties = shape.objects(key: Key.properties, read: ShapeProperty._read, names: TextForm.memberName);
-    final partial = shape.optional(Key.partial, shape.boolean);
-    final command = shape.optional(Key.command, (key) => shape.choice(key, ShapeCommand._byText));
-    final strategy = shape.optional(Key.strategy, (key) => shape.choice(key, UpdateStrategy._byText));
+    final source = shape.string(ContractKey.source, TextForm.typeName);
+    final properties = shape.objects(
+      key: ContractKey.properties,
+      read: ShapeProperty._read,
+      names: TextForm.memberName,
+    );
+    final partial = shape.optional(ContractKey.partial, shape.boolean);
+    final command = shape.optional(ContractKey.command, (key) => shape.choice(key, ShapeCommand._byText));
+    final strategy = shape.optional(ContractKey.strategy, (key) => shape.choice(key, UpdateStrategy._byText));
     if (command == ShapeCommand.update) {
-      shape.require(Key.strategy, 'has no ${Key.strategy}, which ${Key.command}: ${Value.update} needs');
+      shape.require(
+        ContractKey.strategy,
+        'has no ${ContractKey.strategy}, which ${ContractKey.command}: ${ContractValue.update} needs',
+      );
     } else {
-      shape.disallow(Key.strategy, 'is only for ${Key.command}: ${Value.update}');
+      shape.disallow(ContractKey.strategy, 'is only for ${ContractKey.command}: ${ContractValue.update}');
     }
 
-    final description = shape.optional(Key.description, shape.string);
+    final description = shape.optional(ContractKey.description, shape.string);
     if (shape.hasFaults) {
       return null;
     }
@@ -180,18 +187,18 @@ final class ShapeProperty {
   });
 
   static ShapeProperty? _read(DeclarationReader property) {
-    final role = property.choice(Key.role, ShapeRole._byText);
-    final provider = property.optional(Key.provider, (key) => property.string(key, TextForm.text));
-    final via = property.optional(Key.via, (key) => property.string(key, TextForm.text));
-    final sentAs = property.optional(Key.as, (_) => _sentAs(property));
-    final shape = property.optional(Key.shape, (key) => property.string(key, TextForm.typeName));
+    final role = property.choice(ContractKey.role, ShapeRole._byText);
+    final provider = property.optional(ContractKey.provider, (key) => property.string(key, TextForm.text));
+    final via = property.optional(ContractKey.via, (key) => property.string(key, TextForm.text));
+    final sentAs = property.optional(ContractKey.as, (_) => _sentAs(property));
+    final shape = property.optional(ContractKey.shape, (key) => property.string(key, TextForm.typeName));
     final constraints = readConstraints(property);
     if (role != null) {
       _checkRole(property, role);
     }
 
     // Without `as`, a caller sends the property as its value.
-    final forms = property.has(Key.as) ? sentAs : const [CallerForm.value];
+    final forms = property.has(ContractKey.as) ? sentAs : const [CallerForm.value];
     if (role == ShapeRole.caller && forms != null) {
       _checkShape(property, forms);
     }
@@ -213,9 +220,9 @@ final class ShapeProperty {
 
   /// Reads `as` in either of its forms: one form, or a list of both [CallerForm.identity] and [CallerForm.command].
   static List<CallerForm>? _sentAs(DeclarationReader property) {
-    final forms = property.json[Key.as];
+    final forms = property.json[ContractKey.as];
     if (forms is String) {
-      return switch (property.choice(Key.as, CallerForm._byText)) {
+      return switch (property.choice(ContractKey.as, CallerForm._byText)) {
         final form? => List.unmodifiable([form]),
         null => null,
       };
@@ -223,11 +230,11 @@ final class ShapeProperty {
 
     // A list holds both forms: since no form may appear twice, it must hold two.
     if (forms is List) {
-      property.atLeast(Key.as, 2);
-      return property.choices(Key.as, CallerForm._listedByText);
+      property.atLeast(ContractKey.as, 2);
+      return property.choices(ContractKey.as, CallerForm._listedByText);
     }
 
-    return property.fault(property.at(Key.as), 'is no form, nor a list of forms');
+    return property.fault(property.at(ContractKey.as), 'is no form, nor a list of forms');
   }
 
   /// Records a fault for each key that does not go with [role], and for a missing `provider`.
@@ -236,18 +243,21 @@ final class ShapeProperty {
   /// and `shape` belong to `role: caller`, because only the caller's value is part of the request (L1.2).
   static void _checkRole(DeclarationReader property, ShapeRole role) {
     if (role == ShapeRole.application) {
-      property.require(Key.provider, 'has no ${Key.provider}, which ${Key.role}: ${Value.application} needs');
+      property.require(
+        ContractKey.provider,
+        'has no ${ContractKey.provider}, which ${ContractKey.role}: ${ContractValue.application} needs',
+      );
     } else {
-      property.disallow(Key.provider, 'is only for ${Key.role}: ${Value.application}');
+      property.disallow(ContractKey.provider, 'is only for ${ContractKey.role}: ${ContractValue.application}');
     }
 
     if (role != ShapeRole.actor) {
-      property.disallow(Key.via, 'is only for ${Key.role}: ${Value.actor}');
+      property.disallow(ContractKey.via, 'is only for ${ContractKey.role}: ${ContractValue.actor}');
     }
 
     if (role != ShapeRole.caller) {
-      property.disallow(Key.as, 'is only for ${Key.role}: ${Value.caller}');
-      property.disallow(Key.shape, 'is only for ${Key.role}: ${Value.caller}');
+      property.disallow(ContractKey.as, 'is only for ${ContractKey.role}: ${ContractValue.caller}');
+      property.disallow(ContractKey.shape, 'is only for ${ContractKey.role}: ${ContractValue.caller}');
     }
   }
 
@@ -259,9 +269,12 @@ final class ShapeProperty {
     }
 
     if (sentAs.single == CallerForm.command) {
-      property.require(Key.shape, 'has no ${Key.shape}, which ${Key.as}: ${Value.command} needs');
+      property.require(
+        ContractKey.shape,
+        'has no ${ContractKey.shape}, which ${ContractKey.as}: ${ContractValue.command} needs',
+      );
     } else {
-      property.disallow(Key.shape, 'is only for ${Key.as}: ${Value.command}');
+      property.disallow(ContractKey.shape, 'is only for ${ContractKey.as}: ${ContractValue.command}');
     }
   }
 }
@@ -285,11 +298,11 @@ enum ShapeRole {
 
   /// Each role by its text in the contract.
   static const _byText = {
-    Value.caller: caller,
-    Value.application: application,
-    Value.storage: storage,
-    Value.derived: derived,
-    Value.actor: actor,
+    ContractValue.caller: caller,
+    ContractValue.application: application,
+    ContractValue.storage: storage,
+    ContractValue.derived: derived,
+    ContractValue.actor: actor,
   };
 }
 
@@ -302,7 +315,7 @@ enum ShapeCommand {
   update;
 
   /// Each command by its text in the contract.
-  static const _byText = {Value.create: create, Value.update: update};
+  static const _byText = {ContractValue.create: create, ContractValue.update: update};
 }
 
 /// How an update applies its shape to the stored value (lifecycle profile).
@@ -314,7 +327,7 @@ enum UpdateStrategy {
   replace;
 
   /// Each strategy by its text in the contract.
-  static const _byText = {Value.mergePatch: mergePatch, Value.replace: replace};
+  static const _byText = {ContractValue.mergePatch: mergePatch, ContractValue.replace: replace};
 }
 
 /// A form in which the caller sends a property of a command shape (lifecycle profile, L1.2).
@@ -329,8 +342,8 @@ enum CallerForm {
   command;
 
   /// Each form by its text in the contract.
-  static const _byText = {Value.value: value, Value.identity: identity, Value.command: command};
+  static const _byText = {ContractValue.value: value, ContractValue.identity: identity, ContractValue.command: command};
 
   /// The forms a list of forms may hold, by their text in the contract: `value` is never part of a list.
-  static const _listedByText = {Value.identity: identity, Value.command: command};
+  static const _listedByText = {ContractValue.identity: identity, ContractValue.command: command};
 }
