@@ -399,6 +399,11 @@ final class DeclarationReader {
       return;
     }
 
+    _checkJsonChildren(children);
+  }
+
+  /// Records a fault at each place in each of [children], at its pointer, that is not a JSON value.
+  void _checkJsonChildren(Iterable<(JsonPointer, Object?)> children) {
     for (final (child, item) in children) {
       _checkJson(child, item);
     }
