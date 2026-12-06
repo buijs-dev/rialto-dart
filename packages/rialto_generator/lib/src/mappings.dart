@@ -13,6 +13,7 @@ import 'contract_fault.dart';
 import 'contract_terms.dart';
 import 'declaration_reader.dart';
 import 'json_object.dart';
+import 'json_pointer.dart';
 import 'json_values.dart';
 
 /// One entry of the contract's `mappings`, read as a [Mapping], or as a [MalformedMapping] when the entry does not
@@ -34,7 +35,7 @@ sealed class MappingDeclaration {
   /// The index only serves to locate faults. `Contract.mappings` calls this for every entry, so a generator rarely
   /// needs to.
   factory MappingDeclaration.read(int index, Object? value) => readDeclaration(
-    pointer: '/${Key.mappings}/$index',
+    pointer: JsonPointer.root.child(ContractKey.mappings).element(index),
     value: value,
     read: Mapping._read,
     malformed: (faults) => MalformedMapping(json: JsonObject(asMap(value)), faults: faults),
@@ -90,12 +91,15 @@ final class Mapping extends MappingDeclaration {
   });
 
   static Mapping? _read(DeclarationReader mapping) {
-    final source = mapping.string(Key.source, TextForm.typeRef);
-    final target = mapping.string(Key.target, TextForm.typeRef);
-    final direction = mapping.choice(Key.direction, MappingDirection._byText);
-    final properties = mapping.optional(Key.properties, (_) => _properties(mapping));
-    final ignore = mapping.optional(Key.ignore, (key) => mapping.strings(key, TextForm.propertyPath));
-    final variants = mapping.optional(Key.variants, (key) => mapping.stringMap(key: key, values: TextForm.text));
+    final source = mapping.string(ContractKey.source, TextForm.typeRef);
+    final target = mapping.string(ContractKey.target, TextForm.typeRef);
+    final direction = mapping.choice(ContractKey.direction, MappingDirection._byText);
+    final properties = mapping.optional(ContractKey.properties, (_) => _properties(mapping));
+    final ignore = mapping.optional(ContractKey.ignore, (key) => mapping.strings(key, TextForm.propertyPath));
+    final variants = mapping.optional(
+      ContractKey.variants,
+      (key) => mapping.stringMap(key: key, values: TextForm.text),
+    );
     if (mapping.hasFaults) {
       return null;
     }
@@ -113,7 +117,7 @@ final class Mapping extends MappingDeclaration {
 
   /// Reads the property mappings, each by a property name or by a path of two names into a child (M2.10).
   static Map<String, PropertyMapping>? _properties(DeclarationReader mapping) => mapping.each(
-    key: Key.properties,
+    key: ContractKey.properties,
     read: (entries, name) => entries.nested(name, (property) => PropertyMapping._read(property, name)),
     names: TextForm.mappingKey,
   );
@@ -146,7 +150,7 @@ enum MappingDirection {
   both;
 
   /// Each direction by its text in the contract.
-  static const _byText = {Value.toTarget: toTarget, Value.toSource: toSource, Value.both: both};
+  static const _byText = {ContractValue.toTarget: toTarget, ContractValue.toSource: toSource, ContractValue.both: both};
 }
 
 /// How one property of a mapping gets its value: from a path on the source side, through a converter, from authored
@@ -160,19 +164,19 @@ enum MappingDirection {
 final class PropertyMapping {
   /// The keys that do not go with `version: stored`, as the JSON Schema of the contract format gives them. M2.8 says
   /// such an entry declares nothing else; the `rialto` command line checks the rest.
-  static const _notWithVersion = [Key.source, Key.custom, Key.converter];
+  static const _notWithVersion = [ContractKey.source, ContractKey.custom, ContractKey.converter];
 
   /// The keys that do not go with `presence` (M3.11).
   static const _notWithPresence = [
-    Key.source,
-    Key.custom,
-    Key.converter,
-    Key.members,
-    Key.fallback,
-    Key.unknown,
-    Key.nullAs,
-    Key.onDuplicate,
-    Key.version,
+    ContractKey.source,
+    ContractKey.custom,
+    ContractKey.converter,
+    ContractKey.members,
+    ContractKey.fallback,
+    ContractKey.unknown,
+    ContractKey.nullAs,
+    ContractKey.onDuplicate,
+    ContractKey.version,
   ];
 
   /// The entry exactly as written in the contract, including the keys this model does not read, such as `x-`
@@ -241,16 +245,22 @@ final class PropertyMapping {
 
   /// Reads the mapping of the property [name], or of the path [name] into a child.
   static PropertyMapping? _read(DeclarationReader property, String name) {
-    final source = property.optional(Key.source, (_) => MappingSource._read(property));
-    final converter = property.optional(Key.converter, (key) => property.nested(key, Converter._read));
-    final custom = property.optional(Key.custom, property.flag);
-    final storedVersion = property.optional(Key.version, (key) => property.constant(key, Value.stored));
-    final presence = property.optional(Key.presence, (key) => property.string(key, TextForm.memberName));
-    final members = property.optional(Key.members, (key) => property.stringMap(key: key, values: TextForm.text));
-    final fallback = property.optional(Key.fallback, (key) => property.string(key, TextForm.text));
-    final keepUnknown = property.optional(Key.unknown, (key) => property.constant(key, Value.keep));
-    final nullAsEmpty = property.optional(Key.nullAs, (key) => property.constant(key, Value.empty));
-    final onDuplicate = property.optional(Key.onDuplicate, (key) => property.choice(key, DuplicatePolicy._byText));
+    final source = property.optional(ContractKey.source, (_) => MappingSource._read(property));
+    final converter = property.optional(ContractKey.converter, (key) => property.nested(key, Converter._read));
+    final custom = property.optional(ContractKey.custom, property.flag);
+    final storedVersion = property.optional(ContractKey.version, (key) => property.constant(key, ContractValue.stored));
+    final presence = property.optional(ContractKey.presence, (key) => property.string(key, TextForm.memberName));
+    final members = property.optional(
+      ContractKey.members,
+      (key) => property.stringMap(key: key, values: TextForm.text),
+    );
+    final fallback = property.optional(ContractKey.fallback, (key) => property.string(key, TextForm.text));
+    final keepUnknown = property.optional(ContractKey.unknown, (key) => property.constant(key, ContractValue.keep));
+    final nullAsEmpty = property.optional(ContractKey.nullAs, (key) => property.constant(key, ContractValue.empty));
+    final onDuplicate = property.optional(
+      ContractKey.onDuplicate,
+      (key) => property.choice(key, DuplicatePolicy._byText),
+    );
     _checkKeys(property, name);
     if (property.hasFaults) {
       return null;
@@ -278,22 +288,22 @@ final class PropertyMapping {
   /// with nothing else (M3.11). The last two follow the JSON Schema of the contract format.
   static void _checkKeys(DeclarationReader property, String name) {
     if (name.contains('.')) {
-      property.require(Key.source, 'has no ${Key.source}, which a path needs');
+      property.require(ContractKey.source, 'has no ${ContractKey.source}, which a path needs');
     }
 
-    if (property.has(Key.custom)) {
-      property.disallow(Key.source, 'is not with ${Key.custom}');
+    if (property.has(ContractKey.custom)) {
+      property.disallow(ContractKey.source, 'is not with ${ContractKey.custom}');
     }
 
-    if (property.has(Key.version)) {
+    if (property.has(ContractKey.version)) {
       for (final key in _notWithVersion) {
-        property.disallow(key, 'is not with ${Key.version}');
+        property.disallow(key, 'is not with ${ContractKey.version}');
       }
     }
 
-    if (property.has(Key.presence)) {
+    if (property.has(ContractKey.presence)) {
       for (final key in _notWithPresence) {
-        property.disallow(key, 'is not with ${Key.presence}');
+        property.disallow(key, 'is not with ${ContractKey.presence}');
       }
     }
   }
@@ -305,19 +315,22 @@ sealed class MappingSource {
   const MappingSource();
 
   static MappingSource? _read(DeclarationReader property) {
-    final source = property.json[Key.source];
+    final source = property.json[ContractKey.source];
     if (source is String) {
-      return switch (property.string(Key.source, TextForm.propertyPath)) {
+      return switch (property.string(ContractKey.source, TextForm.propertyPath)) {
         final path? => PathSource(path),
         null => null,
       };
     }
 
     if (source is Map) {
-      return property.nested(Key.source, FormSource._read);
+      return property.nested(ContractKey.source, FormSource._read);
     }
 
-    return property.fault(property.at(Key.source), 'is no path, nor {${Key.identity}, ${Key.command}}');
+    return property.fault(
+      property.at(ContractKey.source),
+      'is no path, nor {${ContractKey.identity}, ${ContractKey.command}}',
+    );
   }
 }
 
@@ -353,8 +366,8 @@ final class FormSource extends MappingSource {
   );
 
   static FormSource? _read(DeclarationReader source) {
-    final identity = source.string(Key.identity, TextForm.propertyPath);
-    final command = source.string(Key.command, TextForm.propertyPath);
+    final identity = source.string(ContractKey.identity, TextForm.propertyPath);
+    final command = source.string(ContractKey.command, TextForm.propertyPath);
     if (source.hasFaults) {
       return null;
     }
@@ -404,12 +417,12 @@ final class Converter {
   });
 
   static Converter? _read(DeclarationReader converter) {
-    final toTarget = converter.optional(Key.toTarget, (key) => converter.string(key, TextForm.text));
-    final toSource = converter.optional(Key.toSource, (key) => converter.string(key, TextForm.text));
-    final nulls = converter.optional(Key.nulls, (key) => converter.choice(key, ConverterNulls._byText));
-    final scope = converter.optional(Key.scope, (key) => converter.choice(key, ConverterScope._byText));
-    if (!converter.has(Key.toTarget) && !converter.has(Key.toSource)) {
-      converter.fault(converter.pointer, 'has neither ${Key.toTarget} nor ${Key.toSource}');
+    final toTarget = converter.optional(ContractKey.toTarget, (key) => converter.string(key, TextForm.text));
+    final toSource = converter.optional(ContractKey.toSource, (key) => converter.string(key, TextForm.text));
+    final nulls = converter.optional(ContractKey.nulls, (key) => converter.choice(key, ConverterNulls._byText));
+    final scope = converter.optional(ContractKey.scope, (key) => converter.choice(key, ConverterScope._byText));
+    if (!converter.has(ContractKey.toTarget) && !converter.has(ContractKey.toSource)) {
+      converter.fault(converter.pointer, 'has neither ${ContractKey.toTarget} nor ${ContractKey.toSource}');
     }
 
     if (converter.hasFaults) {
@@ -440,7 +453,7 @@ enum ConverterNulls {
   skip;
 
   /// Each policy by its text in the contract.
-  static const _byText = {Value.pass: pass, Value.skip: skip};
+  static const _byText = {ContractValue.pass: pass, ContractValue.skip: skip};
 }
 
 /// Whether a converter takes a collection as a whole or element by element (M3.9).
@@ -452,7 +465,7 @@ enum ConverterScope {
   element;
 
   /// Each scope by its text in the contract.
-  static const _byText = {Value.whole: whole, Value.element: element};
+  static const _byText = {ContractValue.whole: whole, ContractValue.element: element};
 }
 
 /// What mapping to a set or a map does with a duplicate element or key (M4.5).
@@ -466,5 +479,5 @@ enum DuplicatePolicy {
   keepFirst;
 
   /// Each policy by its text in the contract.
-  static const _byText = {Value.reject: reject, Value.keepFirst: keepFirst};
+  static const _byText = {ContractValue.reject: reject, ContractValue.keepFirst: keepFirst};
 }

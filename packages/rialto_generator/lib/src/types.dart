@@ -33,11 +33,11 @@ sealed class TypeDeclaration {
   /// The reader of each kind of type, by the text of its `kind`; each also receives the description, which every
   /// kind may have.
   static const _kinds = <String, TypeDeclaration? Function(DeclarationReader type, String? description)>{
-    Value.entity: EntityType._read,
-    Value.value: ValueType._read,
-    Value.enumeration: EnumType._read,
-    Value.projection: ProjectionType._read,
-    Value.union: UnionType._read,
+    ContractValue.entity: EntityType._read,
+    ContractValue.value: ValueType._read,
+    ContractValue.enumeration: EnumType._read,
+    ContractValue.projection: ProjectionType._read,
+    ContractValue.union: UnionType._read,
   };
 
   /// The type exactly as written in the contract, including the keys this model does not read, such as `x-`
@@ -60,7 +60,7 @@ sealed class TypeDeclaration {
   /// The name only serves to locate faults, as in `/types/<name>/kind`. `Contract.types` calls this for every entry,
   /// so a generator rarely needs to.
   factory TypeDeclaration.read(String name, Object? value) => readDeclaration(
-    pointer: '/${Key.types}/${pointerSegment(name)}',
+    pointer: JsonPointer.root.child(ContractKey.types).child(name),
     value: value,
     read: _read,
     malformed: (faults) => MalformedType(json: JsonObject(asMap(value)), faults: faults),
@@ -69,15 +69,15 @@ sealed class TypeDeclaration {
   /// Reads the description before the kind, because every kind may have one: a faulty description is then reported
   /// even when the kind itself is missing or unknown.
   static TypeDeclaration? _read(DeclarationReader type) {
-    final description = type.optional(Key.description, type.string);
-    final kind = type.string(Key.kind);
+    final description = type.optional(ContractKey.description, type.string);
+    final kind = type.string(ContractKey.kind);
     if (kind == null) {
       return null;
     }
 
     final read = _kinds[kind];
     if (read == null) {
-      return type.fault(type.at(Key.kind), 'is no kind of type: $kind');
+      return type.fault(type.at(ContractKey.kind), 'is no kind of type: $kind');
     }
 
     return read(type, description);
@@ -116,11 +116,11 @@ final class EntityType extends TypeDeclaration {
   });
 
   static EntityType? _read(DeclarationReader type, String? description) {
-    final identity = type.strings(Key.identity, TextForm.memberName);
-    type.atLeast(Key.identity, 1);
+    final identity = type.strings(ContractKey.identity, TextForm.memberName);
+    type.atLeast(ContractKey.identity, 1);
     final properties = PropertyDeclaration._readAll(type);
-    final aggregateRoot = type.optional(Key.aggregateRoot, type.boolean);
-    final invariant = type.optional(Key.invariant, (key) => type.string(key, TextForm.text));
+    final aggregateRoot = type.optional(ContractKey.aggregateRoot, type.boolean);
+    final invariant = type.optional(ContractKey.invariant, (key) => type.string(key, TextForm.text));
     if (type.hasFaults) {
       return null;
     }
@@ -165,13 +165,13 @@ final class ValueType extends TypeDeclaration {
   });
 
   static ValueType? _read(DeclarationReader type, String? description) {
-    if (type.has(Key.wraps)) {
-      type.disallow(Key.properties, 'is not with ${Key.wraps}');
+    if (type.has(ContractKey.wraps)) {
+      type.disallow(ContractKey.properties, 'is not with ${ContractKey.wraps}');
     }
 
-    final wraps = type.optional(Key.wraps, (_) => _scalar(type));
-    final properties = type.optional(Key.properties, (_) => PropertyDeclaration._readAll(type));
-    final invariant = type.optional(Key.invariant, (key) => type.string(key, TextForm.text));
+    final wraps = type.optional(ContractKey.wraps, (_) => _scalar(type));
+    final properties = type.optional(ContractKey.properties, (_) => PropertyDeclaration._readAll(type));
+    final invariant = type.optional(ContractKey.invariant, (key) => type.string(key, TextForm.text));
     if (type.hasFaults) {
       return null;
     }
@@ -186,14 +186,14 @@ final class ValueType extends TypeDeclaration {
   }
 
   static ScalarType? _scalar(DeclarationReader type) {
-    final text = type.string(Key.wraps);
+    final text = type.string(ContractKey.wraps);
     if (text == null) {
       return null;
     }
 
     final scalar = TypeExpression.parse(text);
-    if (scalar is! ScalarType || scalar.name == Scalar.binary) {
-      return type.fault(type.at(Key.wraps), 'is no scalar a value can wrap: $text');
+    if (scalar is! ScalarType || scalar.name == ContractScalar.binary) {
+      return type.fault(type.at(ContractKey.wraps), 'is no scalar a value can wrap: $text');
     }
 
     return scalar;
@@ -223,9 +223,9 @@ final class EnumType extends TypeDeclaration {
   });
 
   static EnumType? _read(DeclarationReader type, String? description) {
-    final members = type.strings(Key.members, TextForm.text);
-    type.atLeast(Key.members, 1);
-    final extensible = type.optional(Key.extensible, type.boolean);
+    final members = type.strings(ContractKey.members, TextForm.text);
+    type.atLeast(ContractKey.members, 1);
+    final extensible = type.optional(ContractKey.extensible, type.boolean);
     if (type.hasFaults) {
       return null;
     }
@@ -258,9 +258,9 @@ final class ProjectionType extends TypeDeclaration {
   });
 
   static ProjectionType? _read(DeclarationReader type, String? description) {
-    final source = type.string(Key.source, TextForm.typeName);
+    final source = type.string(ContractKey.source, TextForm.typeName);
     final paths = _paths(type);
-    type.atLeast(Key.properties, 1);
+    type.atLeast(ContractKey.properties, 1);
     if (type.hasFaults) {
       return null;
     }
@@ -270,17 +270,17 @@ final class ProjectionType extends TypeDeclaration {
 
   /// Reads `properties` in either of its forms, a list of names or a map of paths, into one map of paths.
   static Map<String, String>? _paths(DeclarationReader type) {
-    final properties = type.json[Key.properties];
+    final properties = type.json[ContractKey.properties];
     if (properties is Map) {
-      return type.stringMap(key: Key.properties, names: TextForm.memberName, values: TextForm.propertyPath);
+      return type.stringMap(key: ContractKey.properties, names: TextForm.memberName, values: TextForm.propertyPath);
     }
 
     if (properties is List) {
-      return _named(type.strings(Key.properties, TextForm.memberName));
+      return _named(type.strings(ContractKey.properties, TextForm.memberName));
     }
 
-    if (type.has(Key.properties)) {
-      return type.fault(type.at(Key.properties), 'is no list of names, nor a map of paths');
+    if (type.has(ContractKey.properties)) {
+      return type.fault(type.at(ContractKey.properties), 'is no list of names, nor a map of paths');
     }
 
     return type.fault(type.pointer, 'has no properties');
@@ -315,9 +315,9 @@ final class UnionType extends TypeDeclaration {
   });
 
   static UnionType? _read(DeclarationReader type, String? description) {
-    final discriminator = type.string(Key.discriminator, TextForm.memberName);
-    final variants = type.stringMap(key: Key.variants, names: TextForm.text, values: TextForm.typeName);
-    type.atLeast(Key.variants, 2);
+    final discriminator = type.string(ContractKey.discriminator, TextForm.memberName);
+    final variants = type.stringMap(key: ContractKey.variants, names: TextForm.text, values: TextForm.typeName);
+    type.atLeast(ContractKey.variants, 2);
     if (type.hasFaults) {
       return null;
     }
@@ -425,22 +425,25 @@ final class PropertyDeclaration {
 
   /// Reads the `properties` of [type], by name.
   static Map<String, PropertyDeclaration>? _readAll(DeclarationReader type) =>
-      type.objects(key: Key.properties, read: _read, names: TextForm.memberName);
+      type.objects(key: ContractKey.properties, read: _read, names: TextForm.memberName);
 
   static PropertyDeclaration? _read(DeclarationReader property) {
     final type = _type(property);
-    final nullable = property.optional(Key.nullable, property.boolean);
-    final relation = property.optional(Key.relation, (key) => property.choice(key, Relation._byText));
-    final defaultValue = property.optional(Key.defaultValue, (key) => property.nested(key, PropertyDefault._read));
-    final immutable = property.optional(Key.immutable, property.boolean);
-    final requiredWhen = property.optional(Key.requiredWhen, (key) => PropertyCondition._read(property, key));
-    final absentWhen = property.optional(Key.absentWhen, (key) => PropertyCondition._read(property, key));
-    final minimumOf = property.optional(Key.minimumOf, (key) => property.string(key, TextForm.memberName));
-    final maximumOf = property.optional(Key.maximumOf, (key) => property.string(key, TextForm.memberName));
+    final nullable = property.optional(ContractKey.nullable, property.boolean);
+    final relation = property.optional(ContractKey.relation, (key) => property.choice(key, Relation._byText));
+    final defaultValue = property.optional(
+      ContractKey.defaultValue,
+      (key) => property.nested(key, PropertyDefault._read),
+    );
+    final immutable = property.optional(ContractKey.immutable, property.boolean);
+    final requiredWhen = property.optional(ContractKey.requiredWhen, (key) => PropertyCondition._read(property, key));
+    final absentWhen = property.optional(ContractKey.absentWhen, (key) => PropertyCondition._read(property, key));
+    final minimumOf = property.optional(ContractKey.minimumOf, (key) => property.string(key, TextForm.memberName));
+    final maximumOf = property.optional(ContractKey.maximumOf, (key) => property.string(key, TextForm.memberName));
     final constraints = readConstraints(property);
-    final maxSize = property.optional(Key.maxSize, (key) => property.integer(key, 1));
-    final mediaTypes = property.optional(Key.mediaTypes, (key) => _mediaTypes(property, key));
-    final description = property.optional(Key.description, property.string);
+    final maxSize = property.optional(ContractKey.maxSize, (key) => property.integer(key, 1));
+    final mediaTypes = property.optional(ContractKey.mediaTypes, (key) => _mediaTypes(property, key));
+    final description = property.optional(ContractKey.description, property.string);
     if (property.hasFaults) {
       return null;
     }
@@ -464,16 +467,16 @@ final class PropertyDeclaration {
   }
 
   static TypeExpression? _type(DeclarationReader property) {
-    final text = property.string(Key.type);
+    final text = property.string(ContractKey.type);
     if (text == null) {
       return null;
     }
 
-    return TypeExpression.parse(text) ?? property.fault(property.at(Key.type), 'is no type expression: $text');
+    return TypeExpression.parse(text) ?? property.fault(property.at(ContractKey.type), 'is no type expression: $text');
   }
 
   /// Reads the media types under [key], of which there must be at least one.
-  static List<String>? _mediaTypes(DeclarationReader property, String key) {
+  static List<String>? _mediaTypes(DeclarationReader property, ContractKey key) {
     property.atLeast(key, 1);
     return property.strings(key, TextForm.mediaType);
   }
@@ -523,7 +526,7 @@ enum Relation {
   reference;
 
   /// Each relation by its text in the contract.
-  static const _byText = {Value.owned: owned, Value.reference: reference};
+  static const _byText = {ContractValue.owned: owned, ContractValue.reference: reference};
 }
 
 /// The default of a property, `default: {value, phase}`, and the phase in which it applies (D3.1).
@@ -545,14 +548,14 @@ final class PropertyDefault {
   );
 
   static PropertyDefault? _read(DeclarationReader defaultValue) {
-    defaultValue.require(Key.value, 'has no ${Key.value}');
-    defaultValue.checkJsonValue(Key.value);
-    final phase = defaultValue.choice(Key.phase, DefaultPhase._byText);
+    defaultValue.require(ContractKey.value, 'has no ${ContractKey.value}');
+    defaultValue.checkJsonValue(ContractKey.value);
+    final phase = defaultValue.choice(ContractKey.phase, DefaultPhase._byText);
     if (defaultValue.hasFaults) {
       return null;
     }
 
-    return PropertyDefault(JsonValue(defaultValue.json[Key.value]), phase!);
+    return PropertyDefault(JsonValue(defaultValue.json[ContractKey.value]), phase!);
   }
 
   @override
@@ -583,7 +586,11 @@ enum DefaultPhase {
   storage;
 
   /// Each phase by its text in the contract.
-  static const _byText = {Value.decode: decode, Value.business: business, Value.storage: storage};
+  static const _byText = {
+    ContractValue.decode: decode,
+    ContractValue.business: business,
+    ContractValue.storage: storage,
+  };
 }
 
 /// The condition of a `requiredWhen` or `absentWhen` rule: an enum property of the same type, and the members for
@@ -608,7 +615,7 @@ final class PropertyCondition {
   ///
   /// The number of entries is checked separately from the entries themselves, so that a condition with two faulty
   /// entries reports both the count and each entry.
-  static PropertyCondition? _read(DeclarationReader property, String key) {
+  static PropertyCondition? _read(DeclarationReader property, ContractKey key) {
     if (property.json[key] case Map(length: != 1)) {
       property.fault(property.at(key), 'is no single property with its members');
     }
@@ -623,7 +630,7 @@ final class PropertyCondition {
   }
 
   /// Reads the members under [name], of which there must be at least one.
-  static List<String>? _members(DeclarationReader entries, String name) {
+  static List<String>? _members(DeclarationReader entries, ContractKey name) {
     entries.atLeast(name, 1);
     return entries.strings(name, TextForm.text);
   }

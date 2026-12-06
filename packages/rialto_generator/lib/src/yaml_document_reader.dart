@@ -41,74 +41,95 @@ import 'location.dart';
 ///
 /// This is the adapter of the library: the one place that touches the file system and `package:yaml`.
 DocumentResult readDocument(String file, {String? text}) {
-  final String source;
-  try {
-    source = text ?? File(file).readAsStringSync();
-  } on FileSystemException catch (e) {
-    return _fileFault(file, e);
-  }
-
+  final source = _Source(file);
   final YamlNode node;
   try {
-    node = loadYamlNode(source);
+    node = loadYamlNode(text ?? File(file).readAsStringSync());
+  } on FileSystemException catch (e) {
+    return _fileFault(source, e);
   } on YamlException catch (e) {
-    return _yamlFault(file, e);
+    return _yamlFault(source, e);
   } on Error catch (e) {
     // package:yaml fails on some tagged numbers, such as `!!float 1` and `!!int ""`, with an error of its own.
-    return UnreadableDocument(Location(file: file), 'The text cannot be read as YAML: $e');
+    return UnreadableDocument(source.whole, 'The text cannot be read as YAML: $e');
   }
 
+  return _documentOf(source, node);
+}
+
+/// The document of [node], the one document of [source]: a mapping, or an empty text, which reads as an empty
+/// mapping; anything else is unreadable.
+DocumentResult _documentOf(_Source source, YamlNode node) {
   if (node is YamlMap) {
-    return _mappingDocument(file, node);
+    return _mappingDocument(source, node);
   }
 
   if (node is YamlList) {
-    return _notMapping(file: file, node: node, found: 'a list');
+    return _notMapping(source: source, node: node, found: 'a list');
   }
 
   // An empty text: package:yaml gives a scalar without a style, whose value is null too, so before `null` below.
   if (node is YamlScalar && node.style == ScalarStyle.ANY) {
-    return ReadDocument(LocatedDocument.bundled(file: file, root: const JsonObject({}), positions: const {}));
+    return ReadDocument(LocatedDocument.bundled(file: source.file, root: const JsonObject({}), positions: const {}));
   }
 
   if (node.value == null) {
-    return _notMapping(file: file, node: node, found: 'null');
+    return _notMapping(source: source, node: node, found: 'null');
   }
 
-  return _notMapping(file: file, node: node, found: 'a single value');
+  return _notMapping(source: source, node: node, found: 'a single value');
 }
 
 /// The document of the mapping [node], or an unreadable one when a mapping holds the same key twice by its text, such
 /// as `200` and `"200"`.
-DocumentResult _mappingDocument(String file, YamlMap node) {
+DocumentResult _mappingDocument(_Source source, YamlMap node) {
   try {
-    return ReadDocument(_Reader(file).document(node));
+    return ReadDocument(_Reader(source).document(node));
   } on _KeyUsedTwice catch (e) {
-    final start = e.key.span.start;
-    final location = Location(file: file, line: start.line + 1, column: start.column + 1);
-    return UnreadableDocument(location, 'The key ${e.name} is used twice');
+    return UnreadableDocument(source.at(e.key), 'The key ${e.name} is used twice');
   }
 }
 
-UnreadableDocument _fileFault(String file, FileSystemException e) {
+UnreadableDocument _fileFault(_Source source, FileSystemException e) {
   final reason = e.osError?.message;
   final message = reason == null || reason.isEmpty ? e.message : '${e.message}: $reason';
-  return UnreadableDocument(Location(file: file), message);
+  return UnreadableDocument(source.whole, message);
 }
 
-UnreadableDocument _yamlFault(String file, YamlException e) {
+UnreadableDocument _yamlFault(_Source source, YamlException e) {
   final start = e.span?.start;
-  final location = start == null
-      // package:yaml gives every YamlException a span; the type allows none.
-      ? Location(file: file) // coverage:ignore-line
-      : Location(file: file, line: start.line + 1, column: start.column + 1);
-  return UnreadableDocument(location, e.message);
+  // package:yaml gives every YamlException a span; the type allows none.
+  // coverage:ignore-start
+  if (start == null) {
+    return UnreadableDocument(source.whole, e.message);
+  }
+  // coverage:ignore-end
+
+  return UnreadableDocument(
+    Location(file: source.file, line: start.line + 1, column: start.column + 1),
+    e.message,
+  );
 }
 
-UnreadableDocument _notMapping({required String file, required YamlNode node, required String found}) {
-  final start = node.span.start;
-  final location = Location(file: file, line: start.line + 1, column: start.column + 1);
-  return UnreadableDocument(location, 'The document is not a mapping but $found');
+UnreadableDocument _notMapping({required _Source source, required YamlNode node, required String found}) =>
+    UnreadableDocument(source.at(node), 'The document is not a mapping but $found');
+
+/// The file a document is read from, which names it in every [Location].
+extension type const _Source(String file) {
+  /// The location of the whole document.
+  Location get whole => Location(file: file);
+
+  /// The location of [node] in the document.
+  Location at(YamlNode node) => Location(file: file, line: _lineOf(node), column: _columnOf(node));
+
+  /// The position of [node] in the document.
+  Position positionOf(YamlNode node) => (file, _lineOf(node), _columnOf(node));
+
+  /// The line of [node], counted from one, where `package:yaml` counts from zero.
+  static int _lineOf(YamlNode node) => node.span.start.line + 1;
+
+  /// The column of [node], counted from one.
+  static int _columnOf(YamlNode node) => node.span.start.column + 1;
 }
 
 /// Turns the nodes of one file into plain, unmodifiable Dart values, and records the position of every element by its
@@ -131,30 +152,32 @@ final class _Reader {
   /// An integer in hexadecimal or octal, as YAML writes one: `0x1F` or `0o17`.
   static final _radix = RegExp(r'^0(?:x([0-9a-fA-F]+)|o([0-7]+))$');
 
-  final String file;
+  final _Source source;
   final Map<String, Position> positions = {};
 
-  _Reader(this.file);
+  _Reader(this.source);
 
   LocatedDocument document(YamlMap node) {
-    final root = _plain(node, '') as Map<String, Object?>;
-    return LocatedDocument.bundled(file: file, root: JsonObject(root), positions: positions);
+    final root = _plain(node, JsonPointer.root) as Map<String, Object?>;
+    return LocatedDocument.bundled(file: source.file, root: JsonObject(root), positions: positions);
   }
 
-  Object? _plain(YamlNode node, String pointer) {
-    positions.putIfAbsent(pointer, () => _position(node));
+  Object? _plain(YamlNode node, JsonPointer pointer) {
+    positions.putIfAbsent(pointer, () => source.positionOf(node));
     if (node is YamlMap) {
       return _mapping(node, pointer);
     }
 
     if (node is YamlList) {
-      return List<Object?>.unmodifiable([for (final (i, child) in node.nodes.indexed) _plain(child, '$pointer/$i')]);
+      return List<Object?>.unmodifiable([
+        for (final (i, child) in node.nodes.indexed) _plain(child, pointer.element(i)),
+      ]);
     }
 
     return _number(node as YamlScalar) ?? node.value;
   }
 
-  Map<String, Object?> _mapping(YamlMap node, String pointer) {
+  Map<String, Object?> _mapping(YamlMap node, JsonPointer pointer) {
     final result = <String, Object?>{};
     for (final MapEntry(:key, :value) in node.nodes.entries) {
       final name = _name(key as YamlNode);
@@ -162,8 +185,8 @@ final class _Reader {
         throw _KeyUsedTwice(key, name);
       }
 
-      final child = '$pointer/${pointerSegment(name)}';
-      positions[child] = _position(key);
+      final child = pointer.child(name);
+      positions[child] = source.positionOf(key);
       result[name] = _plain(value, child);
     }
 
@@ -185,23 +208,21 @@ final class _Reader {
     return _unquoted(node) ?? value.toString();
   }
 
-  Position _position(YamlNode node) => (file, node.span.start.line + 1, node.span.start.column + 1);
-
   /// The exact number of [node] where `package:yaml` does not read it exactly, or null for anything else.
   static Object? _number(YamlScalar node) {
     final value = node.value;
     if (value is double) {
-      return _decimal(_unquoted(node));
+      return _decimal(node);
     }
 
     if (value is int) {
-      return _radixInteger(_unquoted(node));
+      return _radixInteger(node);
     }
 
     // A hexadecimal or octal integer beyond 64 bits, which package:yaml leaves a string; not one tagged or quoted as a
     // string.
     if (value is String && _isUntaggedPlain(node)) {
-      return _radixInteger(_unquoted(node));
+      return _radixInteger(node);
     }
 
     return null;
@@ -237,10 +258,11 @@ final class _Reader {
     // coverage:ignore-end
   }
 
-  /// The exact value of a number that `package:yaml` read as a double, from its [text]: an `int`, or a `BigInt` when
-  /// it does not fit one, for an integer such as `!!float 12`, and a [DecimalNumber] for any other (K2.1). Null for
-  /// `.inf` and `.nan`, which are not JSON.
-  static Object? _decimal(String? text) {
+  /// The exact value of [node], a number that `package:yaml` read as a double, from its text: an `int`, or a `BigInt`
+  /// when it does not fit one, for an integer such as `!!float 12`, and a [DecimalNumber] for any other (K2.1). Null
+  /// for `.inf` and `.nan`, which are not JSON.
+  static Object? _decimal(YamlScalar node) {
+    final text = _unquoted(node);
     // Null only when _unquoted cannot read a scalar on its own, which does not occur.
     // coverage:ignore-start
     if (text == null) {
@@ -255,10 +277,11 @@ final class _Reader {
     return int.tryParse(text) ?? BigInt.tryParse(text) ?? DecimalNumber(text);
   }
 
-  /// The exact value of the hexadecimal or octal integer [text]: an `int` when it fits one, else a `BigInt`, and null
-  /// for any other text. This is needed because `package:yaml` wraps such an integer beyond 63 bits round to a
-  /// negative `int`, such as `0xFFFFFFFFFFFFFFFF` to -1.
-  static Object? _radixInteger(String? text) {
+  /// The exact value of [node] when it is written as a hexadecimal or octal integer: an `int` when it fits one, else a
+  /// `BigInt`, and null for any other text. This is needed because `package:yaml` wraps such an integer beyond 63 bits
+  /// round to a negative `int`, such as `0xFFFFFFFFFFFFFFFF` to -1.
+  static Object? _radixInteger(YamlScalar node) {
+    final text = _unquoted(node);
     // Null only when _unquoted cannot read a scalar on its own, which does not occur.
     // coverage:ignore-start
     if (text == null) {
