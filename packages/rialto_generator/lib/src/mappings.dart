@@ -174,7 +174,6 @@ final class PropertyMapping {
     ContractKey.members,
     ContractKey.fallback,
     ContractKey.unknown,
-    ContractKey.nullAs,
     ContractKey.onDuplicate,
     ContractKey.version,
   ];
@@ -221,10 +220,6 @@ final class PropertyMapping {
   /// For an enum, whether any other value is kept as it is (`unknown: keep`, M3.5); false when the entry does not say.
   final bool keepUnknown;
 
-  /// For a collection, whether null becomes an empty collection (`nullAs: empty`, M4.3); false when the entry does not
-  /// say, and null and empty then stay distinct.
-  final bool nullAsEmpty;
-
   /// For a set or a map, what a duplicate element or key does (M4.5); [DuplicatePolicy.reject] when the entry does not
   /// say.
   final DuplicatePolicy onDuplicate;
@@ -239,7 +234,6 @@ final class PropertyMapping {
     this.members = const {},
     this.fallback,
     this.keepUnknown = false,
-    this.nullAsEmpty = false,
     this.onDuplicate = DuplicatePolicy.reject,
   });
 
@@ -256,7 +250,6 @@ final class PropertyMapping {
     );
     final fallback = property.optional(ContractKey.fallback, (key) => property.string(key, TextForm.text));
     final keepUnknown = property.optional(ContractKey.unknown, (key) => property.constant(key, ContractValue.keep));
-    final nullAsEmpty = property.optional(ContractKey.nullAs, (key) => property.constant(key, ContractValue.empty));
     final onDuplicate = property.optional(
       ContractKey.onDuplicate,
       (key) => property.choice(key, DuplicatePolicy._byText),
@@ -276,7 +269,6 @@ final class PropertyMapping {
       members: members ?? const {},
       fallback: fallback,
       keepUnknown: keepUnknown ?? false,
-      nullAsEmpty: nullAsEmpty ?? false,
       onDuplicate: onDuplicate ?? DuplicatePolicy.reject,
     );
   }

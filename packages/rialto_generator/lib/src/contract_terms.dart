@@ -72,7 +72,6 @@ extension type const ContractKey(String text) implements String {
   static const minimumOf = ContractKey('minimumOf');
   static const mode = ContractKey('mode');
   static const multipleOf = ContractKey('multipleOf');
-  static const nullAs = ContractKey('nullAs');
   static const nullable = ContractKey('nullable');
   static const nulls = ContractKey('nulls');
   static const onDuplicate = ContractKey('onDuplicate');
@@ -165,9 +164,6 @@ extension type const ContractValue(String text) implements String {
 
   /// The one form of `unknown`.
   static const keep = ContractValue('keep');
-
-  /// The one form of `nullAs`.
-  static const empty = ContractValue('empty');
 
   /// The one form of `version` of a property mapping.
   static const stored = ContractValue('stored');

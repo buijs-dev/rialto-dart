@@ -34,7 +34,6 @@ mappings:
     createdAt:
       converter: {toTarget: parseInstant, toSource: formatInstant, nulls: pass, scope: whole}
     tags:
-      nullAs: empty
       converter: {toTarget: parseTag, nulls: skip, scope: element}
     priority:
       unknown: keep
@@ -91,7 +90,6 @@ mappings:
           scope: ConverterScope.whole,
         ),
       );
-      expect(properties['tags']!.nullAsEmpty, isTrue);
       expect(
         properties['tags']!.converter,
         const Converter(toTarget: 'parseTag', nulls: ConverterNulls.skip, scope: ConverterScope.element),
@@ -123,7 +121,7 @@ mappings:
         [id.source, id.converter, id.custom, id.storedVersion, id.presence, id.members, id.fallback],
         [null, null, false, false, null, isEmpty, null],
       );
-      expect((id.keepUnknown, id.nullAsEmpty, id.onDuplicate), (false, false, DuplicatePolicy.reject));
+      expect((id.keepUnknown, id.onDuplicate), (false, DuplicatePolicy.reject));
       expect(bare.direction, MappingDirection.toTarget);
       expect([bare.properties, bare.ignore, bare.variants], everyElement(isEmpty));
     });
@@ -241,8 +239,6 @@ mappings:
         },
         '/fallback: is no string': {'fallback': 1},
         '/unknown: is not keep: drop': {'unknown': 'drop'},
-        '/nullAs: is not empty: null': {'nullAs': 'null'},
-        '/nullAs: is no string': {'nullAs': null},
         '/onDuplicate: is none of reject, keepFirst: keepLast': {'onDuplicate': 'keepLast'},
       };
 
@@ -295,8 +291,8 @@ mappings:
       expect(none, [const ContractFault('/mappings/0/properties/p/custom', 'is not true: false')]);
     });
 
-    test('when version is stored, unknown is keep or nullAs is empty, then it is read; otherwise it is a fault', () {
-      for (final (key, value) in [('version', 'stored'), ('unknown', 'keep'), ('nullAs', 'empty')]) {
+    test('when version is stored or unknown is keep, then it is read; otherwise it is a fault', () {
+      for (final (key, value) in [('version', 'stored'), ('unknown', 'keep')]) {
         // When
         final declared = faultsOf({key: value});
         final other = faultsOf({key: 'other'});

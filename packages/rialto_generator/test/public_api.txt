@@ -168,14 +168,13 @@ final class PathSource extends MappingSource
   final String path
   String toString()
 final class PropertyMapping
-  const PropertyMapping.new({required this.json, this.source, this.converter, this.custom = false, this.storedVersion = false, this.presence, this.members = const {}, this.fallback, this.keepUnknown = false, this.nullAsEmpty = false, this.onDuplicate = DuplicatePolicy.reject})
+  const PropertyMapping.new({required this.json, this.source, this.converter, this.custom = false, this.storedVersion = false, this.presence, this.members = const {}, this.fallback, this.keepUnknown = false, this.onDuplicate = DuplicatePolicy.reject})
   final Converter? converter
   final bool custom
   final String? fallback
   final JsonObject json
   final bool keepUnknown
   final Map<String, String> members
-  final bool nullAsEmpty
   final DuplicatePolicy onDuplicate
   final String? presence
   final MappingSource? source

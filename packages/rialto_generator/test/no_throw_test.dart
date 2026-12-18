@@ -547,6 +547,5 @@ const _propertyMappingKeys = [
   'members',
   'fallback',
   'unknown',
-  'nullAs',
   'onDuplicate',
 ];
