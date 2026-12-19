@@ -1,7 +1,7 @@
 name: rialto_generator
 description: >-
-  Reads a Rialto contract that the rialto command line validated and bundled: typed types, shapes, operations
-  and events, with the line and column of every element.
+  Reads bundled Rialto contracts for Dart code generators, with typed access to domain models,
+  mappings, operations, events and their locations in YAML or JSON.
 homepage: https://rialto.buijs.dev/
 repository: https://github.com/buijs-dev/rialto-dart/tree/develop/packages/rialto_generator
 issue_tracker: https://github.com/buijs-dev/rialto-dart/issues

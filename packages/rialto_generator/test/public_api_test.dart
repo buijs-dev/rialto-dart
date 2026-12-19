@@ -10,6 +10,7 @@
 // specific language governing permissions and limitations under the License.
 
 import 'dart:io';
+import 'dart:isolate';
 
 import 'package:analyzer/dart/analysis/utilities.dart';
 import 'package:analyzer/dart/ast/ast.dart';
@@ -20,13 +21,18 @@ import 'package:test/test.dart';
 /// after a deliberate change, so that the change shows in the diff.
 const _expected = 'test/public_api.txt';
 
+/// The library, found through its package so that the test runs from any working directory, such as the workspace.
+final _library = File.fromUri(
+  Isolate.resolvePackageUriSync(Uri.parse('package:rialto_generator/rialto_generator.dart'))!,
+);
+
 void main() {
   test('given the library, when its public API is described, then it is what test/public_api.txt holds', () {
     // Given
-    final file = File(_expected);
+    final file = File('${_library.parent.parent.path}/$_expected');
 
     // When
-    final actual = publicApi('lib/rialto_generator.dart');
+    final actual = publicApi(_library.path);
     if (Platform.environment['RIALTO_UPDATE_API'] == '1') {
       file.writeAsStringSync(actual);
     }
