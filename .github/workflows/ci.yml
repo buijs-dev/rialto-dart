@@ -11,8 +11,19 @@ permissions:
 
 jobs:
   build:
-    runs-on: ubuntu-latest
+    strategy:
+      # One failing platform does not hide the outcome of the others.
+      fail-fast: false
+      matrix:
+        os: [ ubuntu-latest, macos-latest, windows-latest ]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        # The same shell on every platform, so the steps below run unchanged on Windows.
+        shell: bash
     steps:
+      # Windows would check out with CRLF line endings, which the license header and format checks would refuse.
+      - run: git config --global core.autocrlf false
       - uses: actions/checkout@v4
       - uses: dart-lang/setup-dart@v1
         with:
