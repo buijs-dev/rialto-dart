@@ -17,6 +17,6 @@ LocatedDocument readText(String text, String path) => readable(readDocument(path
 
 /// The document [result] holds, failing the test with where and why when it holds none.
 LocatedDocument readable(DocumentResult result) => switch (result) {
-  ReadDocument(:final document) => document,
-  final UnreadableDocument unreadable => throw TestFailure('$unreadable'),
+  DocumentResultRead(:final document) => document,
+  final DocumentResultUnreadable unreadable => throw TestFailure('$unreadable'),
 };
