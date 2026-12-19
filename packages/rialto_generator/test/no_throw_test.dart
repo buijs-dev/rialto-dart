@@ -13,7 +13,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:rialto_generator/rialto_generator.dart';
-import 'package:rialto_generator/src/json_values.dart';
+import 'package:rialto_generator/src/json/json_values.dart';
 import 'package:test/test.dart';
 
 import 'documents.dart';
@@ -193,7 +193,7 @@ void main() {
     test('when an element of the sources is looked up by a malformed or missing reference, then it does not throw', () {
       // Given
       final document = readText('a: [1]\n', 'api.yaml');
-      final sources = Sources({'api': DocumentSource(name: 'api', document: document)});
+      final sources = Sources({'api': LoadedSourceDocument(name: 'api', document: document)});
 
       for (final reference in ['', '#', 'api', 'api#', 'api#a', 'api#/a/9', 'missing#/a', '#/a']) {
         // When
@@ -216,7 +216,7 @@ void main() {
         final operation = read(value);
 
         // Then
-        expect(((operation as Operation).output as ListOutput).maxItems, 50, reason: '$value');
+        expect(((operation as Operation).output as OperationOutputList).maxItems, 50, reason: '$value');
       }
     });
 
@@ -228,7 +228,7 @@ void main() {
       final operation = OperationDeclaration.read('op', json);
 
       // Then
-      expect(((operation as Operation).output as ListOutput).maxItems, 50);
+      expect(((operation as Operation).output as OperationOutputList).maxItems, 50);
     });
 
     test('when it is a fraction, beyond an int or no number at all, then the operation is malformed', () {
@@ -254,7 +254,7 @@ void main() {
         final operation = read(value);
 
         // Then
-        expect(operation, isA<MalformedOperation>(), reason: '$value');
+        expect(operation, isA<OperationDeclarationMalformed>(), reason: '$value');
       }
     });
   });
@@ -343,7 +343,7 @@ void main() {
       final read = readDocument(path);
 
       // Then
-      expect(read, isA<ReadDocument>().having((it) => it.document.at('/a'), 'a', 1));
+      expect(read, isA<DocumentResultRead>().having((it) => it.document.at('/a'), 'a', 1));
     });
 
     test('when its text is empty, then it gives a document', () {
@@ -351,12 +351,12 @@ void main() {
       final read = readDocument('empty.yaml', text: '');
 
       // Then
-      expect(read, isA<ReadDocument>());
+      expect(read, isA<DocumentResultRead>());
     });
 
     test('when its file is missing, then it gives where and why', () {
       // When
-      final missing = readDocument('${work.path}/missing.yaml') as UnreadableDocument;
+      final missing = readDocument('${work.path}/missing.yaml') as DocumentResultUnreadable;
 
       // Then
       expect((missing.location.file, missing.location.line), ('${work.path}/missing.yaml', null));
@@ -371,7 +371,7 @@ void main() {
       final read = readDocument(binary);
 
       // Then
-      expect(read, isA<UnreadableDocument>());
+      expect(read, isA<DocumentResultUnreadable>());
     });
 
     test('when its text is no YAML or no mapping, then it gives where and why', () {
@@ -394,8 +394,8 @@ void main() {
         final read = readDocument('doc.yaml', text: text);
 
         // Then
-        expect(read, isA<UnreadableDocument>(), reason: text);
-        final unreadable = read as UnreadableDocument;
+        expect(read, isA<DocumentResultUnreadable>(), reason: text);
+        final unreadable = read as DocumentResultUnreadable;
         expect((unreadable.location.file, unreadable.location.line), ('doc.yaml', line), reason: text);
         expect(unreadable.toString(), startsWith(line == null ? 'doc.yaml: ' : 'doc.yaml:$line:'), reason: text);
       }
