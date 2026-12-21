@@ -238,6 +238,22 @@ void main() {
     });
   });
 
+  group('given a date or time type expression', () {
+    test('K2.12: a local time of day is a localTime, named like localDateTime, and time is no type', () {
+      for (final (text, expected) in [
+        ('localTime', const TypeExpressionScalar(name: 'localTime')),
+        ('localDateTime', const TypeExpressionScalar(name: 'localDateTime')),
+        ('time', null),
+      ]) {
+        // When
+        final type = TypeExpression.parse(text);
+
+        // Then
+        expect(type, expected, reason: text);
+      }
+    });
+  });
+
   group('given a decimal type expression', () {
     test('K2.12: a decimal precision is 1 to 38, and its scale 0 to its precision', () {
       for (final (text, expected) in [

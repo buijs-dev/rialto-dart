@@ -187,7 +187,7 @@ extension type const ContractScalar(String text) implements String {
   static const string = ContractScalar('string');
   static const uuid = ContractScalar('uuid');
   static const date = ContractScalar('date');
-  static const time = ContractScalar('time');
+  static const localTime = ContractScalar('localTime');
   static const localDateTime = ContractScalar('localDateTime');
   static const instant = ContractScalar('instant');
   static const offsetDateTime = ContractScalar('offsetDateTime');

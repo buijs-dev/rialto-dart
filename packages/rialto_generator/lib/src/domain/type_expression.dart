@@ -26,7 +26,7 @@ sealed class TypeExpression {
     ContractScalar.string,
     ContractScalar.uuid,
     ContractScalar.date,
-    ContractScalar.time,
+    ContractScalar.localTime,
     ContractScalar.localDateTime,
     ContractScalar.instant,
     ContractScalar.offsetDateTime,
