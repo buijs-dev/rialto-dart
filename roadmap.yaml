@@ -1,0 +1,41 @@
+# What rialto-dart does in each slice on the way to 1.0.0.
+# The roadmap at https://rialto.buijs.dev/roadmap/ is built from this file on develop.
+# The slices and their names are in roadmap-slices.yaml of rialto-spec.
+#
+# The status is planned, in-progress or done. The first pull request of a slice sets in-progress,
+# and the pull request that finishes the slice in this repository sets done.
+# A slice that does not touch this repository is left out.
+slices:
+  "0":
+    status: done
+    summary: "`rialto_generator`: reading a bundled contract"
+  "1":
+    status: done
+    summary: "the typed model of domain and mapping"
+  "2":
+    status: planned
+    summary: "the typed model of REST and errors"
+  "3":
+    status: planned
+    summary: "the typed model of persistence"
+  "4":
+    status: planned
+    summary: "the typed model of queries"
+  "5":
+    status: planned
+    summary: "the typed model of the lifecycle"
+  "6":
+    status: planned
+    summary: "the typed model of auth"
+  "7":
+    status: planned
+    summary: "the typed model of events"
+  "8":
+    status: planned
+    summary: "the typed model of presentation"
+  "9":
+    status: planned
+    summary: "the typed model of versioning"
+  "10":
+    status: planned
+    summary: "the generator protocol (`serveProtocol`), and the `rialto` package that fetches the CLI"
