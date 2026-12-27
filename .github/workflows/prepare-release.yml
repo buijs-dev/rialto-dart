@@ -16,3 +16,4 @@ permissions:
 jobs:
   prepare:
     uses: buijs-dev/ci-templates/.github/workflows/dart-prepare-release.yml@main
+    secrets: inherit

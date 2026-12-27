@@ -16,7 +16,4 @@ permissions:
 jobs:
   publish:
     uses: buijs-dev/ci-templates/.github/workflows/dart-publish-release.yml@main
-    with:
-      # The version mise.toml pins for local work.
-      sdk: 3.14.1
     secrets: inherit

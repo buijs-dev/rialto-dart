@@ -24,11 +24,9 @@ jobs:
     steps:
       # Windows would check out with CRLF line endings, which the license header and format checks would refuse.
       - run: git config --global core.autocrlf false
-      - uses: actions/checkout@v4
-      - uses: dart-lang/setup-dart@v1
-        with:
-          # The version mise.toml pins for local work.
-          sdk: 3.14.1
+      - uses: actions/checkout@v7
+      # The Dart SDK that mise.toml pins.
+      - uses: buijs-dev/ci-templates/.github/actions/setup-dart@main
       - name: License headers
         run: |
           missing=$(find packages -name '*.dart' -not -path '*/.dart_tool/*' | while read -r file; do
