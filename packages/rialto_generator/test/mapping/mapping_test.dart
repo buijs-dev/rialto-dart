@@ -28,15 +28,21 @@ void main() {
       );
       expect(mapping.ignore, ['legacyReference']);
       expect(mapping.variants, {'person': 'individual', 'company': 'organisation'});
-      expect(mapping.json['x-note'], 'kept');
     });
 
-    test('when an entry declares every key, then the keys of each property are read typed', () {
+    test('when an entry has a key the profile does not declare, then its json keeps it', () {
       // When
       final mapping = readEveryKey();
 
       // Then
-      final properties = mapping.properties;
+      expect(mapping.json['x-note'], 'kept');
+    });
+
+    test('when an entry declares every key, then its properties are read in their order', () {
+      // When
+      final properties = readEveryKey().properties;
+
+      // Then
       expect(properties.keys, [
         'state',
         'note',
@@ -49,10 +55,22 @@ void main() {
         'etag',
         'noteSet',
       ]);
-      final state = properties['state']!;
+    });
+
+    test('when a property declares its members, then they are read with their fallback and duplicate policy', () {
+      // When
+      final state = readEveryKey().properties['state']!;
+
+      // Then
       expect(state.members, {'draft': 'draft', 'approved': 'approved'});
       expect((state.fallback, state.onDuplicate), ('draft', MappingDuplicatePolicy.keepFirst));
-      expect(properties['note']!.source, const MappingSourcePath('deliveryNote'));
+    });
+
+    test('when a property declares a converter, then each of its keys is read typed', () {
+      // When
+      final properties = readEveryKey().properties;
+
+      // Then
       expect(
         properties['createdAt']!.converter,
         const MappingConverter(
@@ -70,34 +88,64 @@ void main() {
           scope: MappingConverterScope.element,
         ),
       );
-      expect(properties['priority']!.keepUnknown, isTrue);
+    });
+
+    test('when a property declares a source, then it is read as a path or as the forms of a relation', () {
+      // When
+      final properties = readEveryKey().properties;
+
+      // Then
+      expect(properties['note']!.source, const MappingSourcePath('deliveryNote'));
       expect(properties['loadout.attributes']!.source, const MappingSourcePath('loadoutAttributes'));
       expect(properties['carrier']!.source, const MappingSourceForm('carrierId', 'newCarrier'));
+    });
+
+    test('when a property declares a key that holds one constant, then it is true', () {
+      // When
+      final properties = readEveryKey().properties;
+
+      // Then
+      expect(properties['priority']!.keepUnknown, isTrue);
       expect(properties['summary']!.custom, isTrue);
       expect(properties['etag']!.storedVersion, isTrue);
+    });
+
+    test('when a property declares presence, then it names the property whose presence it tells', () {
+      // When
+      final properties = readEveryKey().properties;
+
+      // Then
       expect(properties['noteSet']!.presence, 'note');
     });
 
-    test('when an entry leaves out what it may, then each is false, null or empty, and a duplicate rejects', () {
+    test('when a property leaves out what it may, then each is false, null or empty, and a duplicate rejects', () {
       // When
       final mapping =
           MappingDeclaration.read(0, {
                 'source': 'Thing',
                 'target': 'api#/components/schemas/Thing',
                 'direction': 'toSource',
-                'properties': {'id': <String, Object?>{}},
+                'properties': {
+                  'id': {'source': 'key'},
+                },
               })
               as Mapping;
-      final bare = MappingDeclaration.read(1, {'source': 'A', 'target': 'B', 'direction': 'toTarget'}) as Mapping;
 
       // Then
       expect(mapping.direction, MappingDirection.toSource);
       final id = mapping.properties['id']!;
       expect(
         [id.source, id.converter, id.custom, id.storedVersion, id.presence, id.members, id.fallback],
-        [null, null, false, false, null, isEmpty, null],
+        [const MappingSourcePath('key'), null, false, false, null, isEmpty, null],
       );
       expect((id.keepUnknown, id.onDuplicate), (false, MappingDuplicatePolicy.reject));
+    });
+
+    test('when an entry leaves out what it may, then each is empty', () {
+      // When
+      final bare = MappingDeclaration.read(1, {'source': 'A', 'target': 'B', 'direction': 'toTarget'}) as Mapping;
+
+      // Then
       expect(bare.direction, MappingDirection.toTarget);
       expect([bare.properties, bare.ignore, bare.variants], everyElement(isEmpty));
     });
@@ -204,9 +252,6 @@ void main() {
         '/converter/scope: is none of whole, element: each': {
           'converter': {'toTarget': 'f', 'scope': 'each'},
         },
-        '/custom: is no boolean': {'custom': 'yes'},
-        '/version: is not stored: latest': {'version': 'latest'},
-        '/presence: is no string': {'presence': true},
         '/members: is no object': {
           'members': ['a'],
         },
@@ -234,7 +279,9 @@ void main() {
           'source': 'A',
           'target': 'B',
           'direction': 'both',
-          'properties': {'p': property},
+          'properties': {
+            'p': {'source': 'q', ...property},
+          },
         });
 
         // Then
@@ -269,12 +316,80 @@ void main() {
       expect(none, [const ContractFault('/mappings/0/properties/p/custom', 'is not true: false')]);
     });
 
+    test('when custom, version or presence has another type, then it is a fault', () {
+      // Then
+      expect(faultsOf({'custom': 'yes'}), [
+        const ContractFault('/mappings/0/properties/p/custom', 'is no boolean'),
+      ]);
+      expect(faultsOf({'version': 'latest'}), [
+        const ContractFault('/mappings/0/properties/p/version', 'is not stored: latest'),
+      ]);
+      expect(faultsOf({'presence': true}), [
+        const ContractFault('/mappings/0/properties/p/presence', 'is no string'),
+      ]);
+    });
+
+    test('when a schema uses another name than a contract may, then the mapping has it as it is (M2.12)', () {
+      // Given
+      final properties = {
+        'first-name': {'source': r'$type'},
+        'address.city.name': {'custom': true},
+        'Set': {'presence': '@id'},
+      };
+
+      // When
+      final mapping = MappingDeclaration.read(0, {
+        'source': 'A',
+        'target': 'B',
+        'direction': 'both',
+        'properties': properties,
+      });
+
+      // Then
+      expect((mapping as Mapping).properties.keys, properties.keys);
+      expect(mapping.properties['first-name']!.source, const MappingSourcePath(r'$type'));
+      expect(mapping.properties['Set']!.presence, '@id');
+    });
+
+    test('when ignore uses another name than a contract may, then the mapping has it as it is (M2.12)', () {
+      // When
+      final mapping = MappingDeclaration.read(0, {
+        'source': 'A',
+        'target': 'B',
+        'direction': 'both',
+        'ignore': ['a/b', 'Id'],
+      });
+
+      // Then
+      expect((mapping as Mapping).ignore, ['a/b', 'Id']);
+    });
+
+    test('when no key says where the value comes from, then it is one fault (M2.11)', () {
+      // Given
+      const missing = [
+        ContractFault('/mappings/0/properties/p', 'has none of source, custom, version, presence'),
+      ];
+
+      // Then
+      expect(faultsOf({}), missing);
+      expect(faultsOf({'unknown': 'keep'}), missing);
+    });
+
+    test('when source or presence says where the value comes from, then it is read (M2.11)', () {
+      // Then
+      expect(faultsOf({'source': 'q'}), isEmpty);
+      expect(faultsOf({'presence': 'q'}), isEmpty);
+    });
+
     test('when version is stored or unknown is keep, then it is read; otherwise it is a fault', () {
-      for (final (key, value) in [('version', 'stored'), ('unknown', 'keep')]) {
+      for (final (key, value, source) in [
+        ('version', 'stored', <String, Object?>{}),
+        ('unknown', 'keep', {'source': 'q'}),
+      ]) {
         // When
-        final declared = faultsOf({key: value});
-        final other = faultsOf({key: 'other'});
-        final boolean = faultsOf({key: true});
+        final declared = faultsOf({...source, key: value});
+        final other = faultsOf({...source, key: 'other'});
+        final boolean = faultsOf({...source, key: true});
 
         // Then
         expect(declared, isEmpty, reason: key);
@@ -285,26 +400,39 @@ void main() {
   });
 
   group('given the source of a property mapping', () {
-    test('when two are compared, then they equal by their paths, with the same hash code, and print as written', () {
-      // Given
-      const path = MappingSourcePath('deliveryNote');
-      const forms = MappingSourceForm('carrierId', 'newCarrier');
+    const path = MappingSourcePath('deliveryNote');
+    const forms = MappingSourceForm('carrierId', 'newCarrier');
 
+    test('when two paths are compared, then they equal by their path, with the same hash code', () {
       // Then
       expect(path, const MappingSourcePath('deliveryNote'));
       expect(path.hashCode, const MappingSourcePath('deliveryNote').hashCode);
       expect(path, isNot(const MappingSourcePath('note')));
-      expect(path, isNot(forms));
-      expect('$path', 'deliveryNote');
+    });
+
+    test('when two forms are compared, then they equal by their paths, with the same hash code', () {
+      // Then
       expect(forms, const MappingSourceForm('carrierId', 'newCarrier'));
       expect(forms.hashCode, const MappingSourceForm('carrierId', 'newCarrier').hashCode);
       expect(forms, isNot(const MappingSourceForm('carrierId', 'other')));
+    });
+
+    test('when a path and a form are compared, then they are not equal', () {
+      // Then
+      expect(path, isNot(forms));
       expect(forms, isNot(path));
+    });
+
+    test('when it is printed, then it is as written', () {
+      // Then
+      expect('$path', 'deliveryNote');
       expect('$forms', '{identity: carrierId, command: newCarrier}');
     });
   });
 
   group('given a converter', () {
+    const converter = MappingConverter(toTarget: 'parse', nulls: MappingConverterNulls.pass);
+
     /// The mapping `0` with the property mappings [properties].
     MappingDeclaration mappingOf(Map<String, Object?> properties) => MappingDeclaration.read(0, {
       'source': 'A',
@@ -319,16 +447,19 @@ void main() {
         // When
         final none = mappingOf({
           'p': {
+            'source': 'p',
             'converter': {'nulls': 'pass'},
           },
         });
         final toTarget = mappingOf({
           'p': {
+            'source': 'p',
             'converter': {'toTarget': 'parse'},
           },
         });
         final toSource = mappingOf({
           'p': {
+            'source': 'p',
             'converter': {'toSource': 'format'},
           },
         });
@@ -347,9 +478,11 @@ void main() {
       final mapping =
           mappingOf({
                 'p': {
+                  'source': 'p',
                   'converter': {'toTarget': 'parse'},
                 },
                 'q': {
+                  'source': 'q',
                   'converter': {'toTarget': 'parse', 'nulls': 'pass', 'scope': 'whole'},
                 },
               })
@@ -363,13 +496,14 @@ void main() {
       expect([q.nulls, q.scope], [MappingConverterNulls.pass, MappingConverterScope.whole]);
     });
 
-    test('when two are compared, then they equal by each key, with the same hash code, and print as written', () {
-      // Given
-      const converter = MappingConverter(toTarget: 'parse', nulls: MappingConverterNulls.pass);
-
+    test('when two are compared, then they equal by each key, with the same hash code', () {
       // Then
       expect(converter, const MappingConverter(toTarget: 'parse', nulls: MappingConverterNulls.pass));
       expect(converter.hashCode, const MappingConverter(toTarget: 'parse', nulls: MappingConverterNulls.pass).hashCode);
+    });
+
+    test('when a key differs or the other is no converter, then they are not equal', () {
+      // Then
       expect(converter, isNot(const MappingConverter(toTarget: 'parse')));
       expect(
         converter,
@@ -382,6 +516,10 @@ void main() {
         ),
       );
       expect(converter, isNot('parse'));
+    });
+
+    test('when it is printed, then it is as written', () {
+      // Then
       expect('$converter', '{toTarget: parse, toSource: null, nulls: pass, scope: null}');
       expect(
         '${const MappingConverter(toSource: 'format', scope: MappingConverterScope.element)}',
@@ -400,16 +538,20 @@ mappings:
   direction: both
   properties:
     state:
+      source: state
       members: {draft: draft, approved: approved}
       fallback: draft
       onDuplicate: keepFirst
     note:
       source: deliveryNote
     createdAt:
+      source: createdAt
       converter: {toTarget: parseInstant, toSource: formatInstant, nulls: pass, scope: whole}
     tags:
+      source: tags
       converter: {toTarget: parseTag, nulls: skip, scope: element}
     priority:
+      source: priority
       unknown: keep
     loadout.attributes:
       source: loadoutAttributes

@@ -47,9 +47,9 @@ sealed class MappingDeclaration {
 /// (M2.8). With `colour: {source: hue}`, a [MappingDirection.toTarget] mapping copies `hue` to `colour`, a
 /// [MappingDirection.toSource] mapping copies `colour` to `hue`, and a [MappingDirection.both] mapping does both.
 ///
-/// Within one entry, a property of the input that is not ignored corresponds to the property with the same name on
-/// the other side without an entry of its own (M2.8). Names never match across entries, and equal names never make
-/// two enum members correspond (M3.5).
+/// The entry names each property of both sides, in [properties] or in [ignore] (M2.11). Equal names never make two
+/// properties correspond, nor two enum members (M3.5). A discriminator of a variant, the properties of a union mapping,
+/// and a property of a shape whose role is not `caller` need no name.
 final class Mapping extends MappingDeclaration {
   /// The source side: a contract type or shape by its name, or a schema of an external source by its reference, such
   /// as `api#/components/schemas/Shipment`.
@@ -61,12 +61,12 @@ final class Mapping extends MappingDeclaration {
   /// Which way the values go; each direction resolves its own coverage (M2.4).
   final MappingDirection direction;
 
-  /// The mapping of each property that needs more than a match by name, by the name of the property; empty when the
-  /// entry declares none.
+  /// The mapping of each property that is not ignored, by the name of the property; empty when the entry declares none.
   ///
   /// A key names a property of the [target], with two exceptions (M2.8): with `custom: true` in a `toSource` or `both`
   /// entry it may name a property that only the source has, and with `version: stored` it names a property of the
-  /// external side. A key may also be a path `<p>.<q>` into a child of the target (M2.10).
+  /// external side. A key may also be a path `<p>.<q>` into a child of the target (M2.10). A dot can also be part of the
+  /// name of a property of a schema: the longest name that the schema declares wins (M2.12).
   final Map<String, MappingProperty> properties;
 
   /// The properties to leave out, of either side; empty when the entry declares none.
@@ -93,7 +93,7 @@ final class Mapping extends MappingDeclaration {
     final target = mapping.string(ContractKey.target, ContractTextForm.typeRef);
     final direction = mapping.choice(ContractKey.direction, MappingDirection._byText);
     final properties = mapping.optional(ContractKey.properties, (_) => _properties(mapping));
-    final ignore = mapping.optional(ContractKey.ignore, (key) => mapping.strings(key, ContractTextForm.propertyPath));
+    final ignore = mapping.optional(ContractKey.ignore, (key) => mapping.strings(key, ContractTextForm.text));
     // As in the JSON Schema of the contract format, only the target side must be non-empty: the source side is a value
     // of the source, which may be any text.
     final variants = mapping.optional(
@@ -115,11 +115,12 @@ final class Mapping extends MappingDeclaration {
     );
   }
 
-  /// Reads the property mappings, each by a property name or by a path of two names into a child (M2.10).
+  /// Reads the property mappings. A key is any text, as a schema may use any name for a property (M2.12): the validator
+  /// checks whether it names one.
   static Map<String, MappingProperty>? _properties(DeclarationReader mapping) => mapping.each(
     key: ContractKey.properties,
     read: (entries, name) => entries.nested(name, (property) => MappingProperty._read(property, name)),
-    names: ContractTextForm.mappingKey,
+    names: ContractTextForm.text,
   );
 }
 
@@ -159,9 +160,13 @@ enum MappingDirection {
 /// A key the entry does not declare reads as null, false or empty, except [onDuplicate], which is then
 /// [MappingDuplicatePolicy.reject] (M4.5).
 ///
-/// Reading checks which keys go together: a path key needs a `source`, `custom` does not go with `source`,
-/// `version: stored` goes with none of `source`, `custom` and `converter`, and `presence` goes with nothing else.
+/// Reading checks which keys go together: an entry has one of `source`, `custom`, `version` and `presence`,
+/// `custom` does not go with `source`, `version: stored` goes with none of `source`, `custom` and `converter`, and
+/// `presence` goes with nothing else. The validator checks a path key, as only it knows the names of a schema (M2.12).
 final class MappingProperty {
+  /// The keys of which an entry has at least one, as they say where the value comes from (M2.11).
+  static const _origins = [ContractKey.source, ContractKey.custom, ContractKey.version, ContractKey.presence];
+
   /// The keys that do not go with `version: stored`, as the JSON Schema of the contract format gives them. M2.8 says
   /// such an entry declares nothing else; the `rialto` command line checks the rest.
   static const _notWithVersion = [ContractKey.source, ContractKey.custom, ContractKey.converter];
@@ -245,7 +250,7 @@ final class MappingProperty {
     final storedVersion = property.optional(ContractKey.version, (key) => property.constant(key, ContractValue.stored));
     final presence = property.optional(
       ContractKey.presence,
-      (key) => property.string(key, ContractTextForm.memberName),
+      (key) => property.string(key, ContractTextForm.text),
     );
     // As with `variants` of a mapping, the source side is a member of the source, which may be any text.
     final members = property.optional(
@@ -258,7 +263,7 @@ final class MappingProperty {
       ContractKey.onDuplicate,
       (key) => property.choice(key, MappingDuplicatePolicy._byText),
     );
-    _checkKeys(property, name);
+    _checkKeys(property);
     if (property.hasFaults) {
       return null;
     }
@@ -277,14 +282,15 @@ final class MappingProperty {
     );
   }
 
-  /// Records a fault for each key that does not go with the others.
+  /// Records a fault for each key that does not go with the others, or that is missing.
   ///
-  /// A path key needs a `source` (M2.10). `custom` supplies the value instead of a `source`, though it may still have a
-  /// `converter`. `version: stored` goes with none of `source`, `custom` and `converter` (M2.8), and `presence` goes
-  /// with nothing else (M3.11). The last two follow the JSON Schema of the contract format.
-  static void _checkKeys(DeclarationReader property, String name) {
-    if (name.contains('.')) {
-      property.require(ContractKey.source, 'has no ${ContractKey.source}, which a path needs');
+  /// An entry has at least one of the keys that say where its value comes from (M2.11). `custom` supplies the value
+  /// instead of a `source`, though it may still have a `converter`. `version: stored` goes with none of `source`,
+  /// `custom` and `converter` (M2.8), and `presence` goes with nothing else (M3.11). The last two follow the JSON
+  /// Schema of the contract format.
+  static void _checkKeys(DeclarationReader property) {
+    if (!_origins.any(property.has)) {
+      property.fault(property.pointer, 'has none of ${_origins.join(', ')}');
     }
 
     if (property.has(ContractKey.custom)) {
@@ -313,7 +319,7 @@ sealed class MappingSource {
   static MappingSource? _read(DeclarationReader property) {
     final source = property.json[ContractKey.source];
     if (source is String) {
-      return switch (property.string(ContractKey.source, ContractTextForm.propertyPath)) {
+      return switch (property.string(ContractKey.source, ContractTextForm.text)) {
         final path? => MappingSourcePath(path),
         null => null,
       };
@@ -362,8 +368,8 @@ final class MappingSourceForm extends MappingSource {
   );
 
   static MappingSourceForm? _read(DeclarationReader source) {
-    final identity = source.string(ContractKey.identity, ContractTextForm.propertyPath);
-    final command = source.string(ContractKey.command, ContractTextForm.propertyPath);
+    final identity = source.string(ContractKey.identity, ContractTextForm.text);
+    final command = source.string(ContractKey.command, ContractTextForm.text);
     if (source.hasFaults) {
       return null;
     }

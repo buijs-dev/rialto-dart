@@ -29,6 +29,8 @@ mappings:
   - source: api#/components/schemas/Shipment
     target: Shipment
     direction: both
+    properties:
+      id: {source: id}
 ''',
   );
   final readApi = readDocument(

@@ -549,21 +549,9 @@ void main() {
   });
 
   group('given the keys of a property mapping', () {
-    test('when a key does not go with the others, or a path key is not in its form, then it is a fault', () {
+    test('when a key does not go with the others, then it is a fault', () {
       // Given
       final cases = <(Map<String, Object?>, ContractFault)>[
-        (
-          {
-            'a.b': {'custom': true},
-          },
-          const ContractFault('/mappings/0/properties/a.b', 'has no source, which a path needs'),
-        ),
-        (
-          {
-            'a.b.c': {'source': 'x'},
-          },
-          const ContractFault('/mappings/0/properties/a.b.c', 'is no property, nor a path of two properties: a.b.c'),
-        ),
         (
           {
             'p': {'custom': true, 'source': 'x'},
