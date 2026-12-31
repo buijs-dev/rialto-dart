@@ -21,5 +21,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   non-JSON values such as NaN as faults.
 - Resolve property paths with `ContractTypes`. Follow shape selections and account for nullable paths when
   resolving projection properties.
-- Read mapping directions, source paths, converters and policies for individual properties.
+- Read mapping directions, source paths, converters and policies for individual properties. Report a property mapping
+  without `source`, `custom`, `version` or `presence` as a fault. Accept every name for a property, such as
+  `first-name`, as an external schema may use any.
 - Parse type expressions with `TypeExpression.parse` and sort tiebreakers with `TiebreakerDeclaration.read`.

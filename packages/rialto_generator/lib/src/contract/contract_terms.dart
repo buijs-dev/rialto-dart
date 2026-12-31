@@ -230,12 +230,6 @@ final class ContractTextForm {
     RegExp(r'^[a-z][A-Za-z0-9_]*(\.[a-z][A-Za-z0-9_]*)*$'),
   );
 
-  /// A key of the properties of a mapping: a member name, or a path of two into a child (M2.10).
-  static final mappingKey = ContractTextForm._(
-    'property, nor a path of two properties',
-    RegExp(r'^[a-z][A-Za-z0-9_]*(\.[a-z][A-Za-z0-9_]*)?$'),
-  );
-
   /// A reference `<source>#<location>`, such as `api#/paths/~1things/get`.
   static final externalRef = ContractTextForm._('reference <source>#<location>', RegExp(r'^[a-z][A-Za-z0-9]*#'));
 
