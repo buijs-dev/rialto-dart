@@ -13,7 +13,7 @@ slices:
     status: done
     summary: "the typed model of domain and mapping"
   "2":
-    status: planned
+    status: in-progress
     summary: "the typed model of REST and errors"
   "3":
     status: planned
